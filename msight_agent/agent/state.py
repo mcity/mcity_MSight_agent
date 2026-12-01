@@ -2,7 +2,6 @@
 
 import ast
 import logging
-import re
 import time
 from dataclasses import dataclass
 from typing import ClassVar, Literal, Optional
@@ -12,19 +11,25 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from msight_agent.shared.paths import CONFIG_PATH
 
 
-def read_workflow_state() -> dict:
-    """WORKFLOW_STATE from config.py, parsed rather than re-imported (a reload can serve stale bytecode)."""
+def _config_value(name: str):
+    """A top-level literal in config.py, parsed rather than re-imported (a reload can serve stale bytecode)."""
     for node in ast.parse(CONFIG_PATH.read_text()).body:
-        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "WORKFLOW_STATE"
-                                                for t in node.targets):
-            return dict(ast.literal_eval(node.value))
-    raise KeyError("WORKFLOW_STATE not found in config.py")
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+            return ast.literal_eval(node.value)
+    raise KeyError(f"{name} not found in config.py")
+
+
+def read_workflow_state() -> dict:
+    """WORKFLOW_STATE as config.py holds it now."""
+    return dict(_config_value("WORKFLOW_STATE"))
 
 
 def config_selected_dataset() -> str:
     """SELECTED_DATASET["name"] as currently written in config.py (what main.py will use)."""
-    m = re.search(r'SELECTED_DATASET\s*=\s*\{[^}]*?"name":\s*"([^"]*)"', CONFIG_PATH.read_text())
-    return m.group(1) if m else ""
+    try:
+        return str(_config_value("SELECTED_DATASET").get("name") or "")
+    except (KeyError, ValueError, SyntaxError):
+        return ""
 
 
 @dataclass(frozen=True)

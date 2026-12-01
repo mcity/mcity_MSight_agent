@@ -49,7 +49,7 @@ async def _lifespan(app: FastAPI):
     except Exception as e:
         logging.warning(f"[STARTUP] Could not reset WORKFLOW_STATE: {e}")
     app.state.llm_clients = {}
-    async with mcp_session(log_handler=_mcp_log_handler) as client:
+    async with mcp_session(log_handler=_mcp_log_handler, client_name="chat_server") as client:
         app.state.mcp_client = client
         yield
 

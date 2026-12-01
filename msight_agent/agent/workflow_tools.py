@@ -1,5 +1,6 @@
 """MCP tools for the chat's workflow and dataset selection, written into the engine's config.py."""
 import asyncio
+import json
 import logging
 import re
 import time
@@ -69,7 +70,8 @@ def _prune_stale_custom_entries() -> None:
 
 def write_selected_dataset(dataset_name: str) -> None:
     """Point SELECTED_DATASET in config.py (what main.py runs on) at `dataset_name`."""
-    values = {"name": f'"{dataset_name}"', "n_samples": "None", "custom_view": "None"}
+    # config.py is Python: write the name as an escaped literal.
+    values = {"name": json.dumps(dataset_name), "n_samples": "None", "custom_view": "None"}
     modified = []
     in_dataset_block = False
     for line in CONFIG_PATH.read_text().split("\n"):

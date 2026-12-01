@@ -27,13 +27,16 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass
 from typing import Callable, Optional
 
 import redis
 
+from msight_agent.evals.harness import code_version
 from msight_agent.msight.runtime import incidents
 from msight_agent.sentinel import inject
+from msight_agent.sentinel.incident_log import JSONL_PATH as INCIDENT_LOG
 from msight_agent.shared.paths import LOG_DIR, NODE_LOG_DIR, REPO_ROOT
 
 API = "http://localhost:8003"
@@ -41,6 +44,8 @@ CAMERA_URL = "rtsp://127.0.0.1:8555/cam"
 SENTINEL_PY = str(REPO_ROOT / ".venv-sentinel" / "bin" / "python")
 MAIN_PY = str(REPO_ROOT / ".venv" / "bin" / "python3")
 OUT_DIR = LOG_DIR / "sentinel_e2e"
+# Readable by the investigator, unlike OUT_DIR.
+SERVICE_LOG_DIR = LOG_DIR / "services"
 SERVICES = {
     "chat_server": (8001, [MAIN_PY, "-m", "uvicorn", "msight_agent.chat_server:app", "--port", "8001"]),
     "msight_api": (8003, [MAIN_PY, "-m", "msight_agent.msight_api"]),
@@ -93,8 +98,8 @@ def start_service(name: str) -> None:
     port, cmd = SERVICES[name]
     if port_pid(port):
         return
-    (OUT_DIR / "services").mkdir(parents=True, exist_ok=True)
-    with open(OUT_DIR / "services" / f"{name}.log", "ab") as log:
+    SERVICE_LOG_DIR.mkdir(parents=True, exist_ok=True)
+    with open(SERVICE_LOG_DIR / f"{name}.log", "ab") as log:
         subprocess.Popen(cmd, cwd=REPO_ROOT, stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
                          env={**os.environ, "PYTHONPATH": str(REPO_ROOT)})
     wait_for(lambda: port_pid(port) is not None, 60, 1)
@@ -382,6 +387,38 @@ STAGES = [  # (label, which results count, did that stage succeed)
 ]
 
 
+def incident_denials(incident_id: Optional[str]) -> list[dict]:
+    """Calls the sentinel's policy refused for this incident (investigator and fixer), with categories."""
+    denied: list[dict] = []
+    if not incident_id or not INCIDENT_LOG.is_file():
+        return denied
+    with open(INCIDENT_LOG) as f:
+        for line in f:
+            if incident_id not in line:
+                continue
+            row = json.loads(line)
+            if row.get("id") != incident_id:
+                continue
+            for source, items in (("investigator", (row.get("investigation") or {}).get("denied")),
+                                  ("fixer", row.get("denied") if row.get("stage") == "autofix" else None)):
+                denied += [{"by": source, **d} for d in items or [] if isinstance(d, dict)]
+    return denied
+
+
+def denial_summary(runs: list[dict]) -> dict:
+    """Refusals by category, and pass rates of runs that did or didn't lose a repo-wide search."""
+    categories = [{d["category"] for d in r.get("denied") or []} for r in runs]
+    lost_search = [r for r, c in zip(runs, categories) if "broad_search" in c]
+    others = [r for r, c in zip(runs, categories) if "broad_search" not in c]
+    return {
+        "denials_by_category": dict(Counter(d["category"] for r in runs for d in r.get("denied") or [])),
+        "runs_with_eval_material_denial": sum("eval_material" in c for c in categories),
+        "runs_with_broad_search_denial": len(lost_search),
+        "pass_rate_with_broad_search_denial": _rate([bool(r.get("passed")) for r in lost_search]),
+        "pass_rate_without_broad_search_denial": _rate([bool(r.get("passed")) for r in others]),
+    }
+
+
 def summarize(results: list[dict]) -> dict:
     """What a reviewer asks for: the pass rate with its interval, reliability over repeats
     (pass^k: every run passed), each stage on its own, the path, cost per success, and
@@ -409,6 +446,7 @@ def summarize(results: list[dict]) -> dict:
         "wasted_actions": sum(max(0, r.get("wasted_actions") or 0) for r in runs),
         "cost_usd": round(cost, 2), "cost_per_pass_usd": round(cost / correct, 3) if correct else None,
         "label_right_by_confidence": {level: _rate(flags) for level, flags in sorted(confidence.items())},
+        **(denial_summary(runs) if any("denied" in r for r in runs) else {}),
     }
 
 
@@ -425,6 +463,12 @@ def summary_text(summary: dict) -> str:
     lines.append(f"  cost: ${summary['cost_usd']} total, ${summary['cost_per_pass_usd']} per passed run")
     lines.append("  needs-a-person label right, by Claude's stated confidence:")
     lines += [f"    {level:<8} {rate}" for level, rate in summary["label_right_by_confidence"].items()]
+    if "denials_by_category" in summary:
+        lines.append(f"  policy refusals by category: {summary['denials_by_category'] or 'none'}")
+        lines.append(f"    runs refused eval material  {summary['runs_with_eval_material_denial']}")
+        lines.append(f"    runs refused a broad search {summary['runs_with_broad_search_denial']}: pass rate "
+                     f"{summary['pass_rate_with_broad_search_denial']} (others "
+                     f"{summary['pass_rate_without_broad_search_denial']})")
     return "\n".join(lines)
 
 
@@ -438,6 +482,8 @@ def main() -> int:
     parser.add_argument("--setup", action="store_true", help="start the camera simulator first")
     parser.add_argument("--settle", type=float, default=20, help="seconds after the baseline before injecting")
     parser.add_argument("--summarize", metavar="RESULTS_JSONL", help="only print the summary of an earlier run")
+    parser.add_argument("--condition", default="eval files hidden",
+                        help="label for this run's condition, written to the results' first line")
     args = parser.parse_args()
 
     if args.summarize:
@@ -457,6 +503,12 @@ def main() -> int:
     feed = Feed()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out = OUT_DIR / f"run-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
+    header = {"run": {"condition": args.condition, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                      "repeat": args.repeat, "mode": args.mode, **code_version()}}
+    with open(out, "a") as f:
+        f.write(json.dumps(header) + "\n")
+    print(f"Code under test: {header['run']['commit']}"
+          + (" WITH UNCOMMITTED CHANGES" if header["run"]["uncommitted_changes"] else ""), flush=True)
     results = []
     for repetition in range(args.repeat):
         for scenario in chosen:
@@ -466,6 +518,7 @@ def main() -> int:
             except Exception as e:  # noqa: BLE001 -- record and move on
                 result = {"scenario": scenario.name, "passed": False, "error": f"{type(e).__name__}: {e}"}
             result["repetition"] = repetition + 1
+            result["denied"] = incident_denials(result.get("incident"))
             results.append(result)
             with open(out, "a") as f:
                 f.write(json.dumps(result, default=str) + "\n")

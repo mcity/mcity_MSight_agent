@@ -81,7 +81,7 @@ async def attempt_fix(incident: Incident, report: dict, say: Callable[[str], Non
             fix_prompt(incident, report), system_prompt=SYSTEM_PROMPT, policy=policy,
             tools=[], allowed_tools=list(FIX_ALLOWED_TOOLS),   # no built-in tools: it acts, it doesn't read code
             output_schema=FIX_SCHEMA, add_dirs=[], say=say, progress=progress, model=model, mcp_url=mcp_url,
-            max_turns=max_turns, max_budget_usd=max_budget_usd), timeout_s)
+            max_turns=max_turns, max_budget_usd=max_budget_usd, client_name="sentinel-fixer"), timeout_s)
     except asyncio.TimeoutError:
         record = {"model": model, "tool_calls": [], "denied": [], "report": None,
                   "error": f"The fix attempt timed out after {timeout_s:.0f}s.", "duration_s": timeout_s}

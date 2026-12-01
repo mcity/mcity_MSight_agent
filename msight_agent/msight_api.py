@@ -22,7 +22,7 @@ from msight_agent.agent.routing import unwrap_tool_output
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
-    async with mcp_session() as client:
+    async with mcp_session(client_name="msight_api") as client:
         app.state.mcp_client = client
         yield
 

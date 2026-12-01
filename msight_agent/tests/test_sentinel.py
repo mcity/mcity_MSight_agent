@@ -4,7 +4,8 @@ import json
 import pytest
 
 from msight_agent.sentinel.checks import check_report, secret_env_names
-from msight_agent.sentinel.policy import ALLOWED_TOOLS, check_tool_call
+from msight_agent.sentinel.policy import ALLOWED_TOOLS, check_tool_call, denial_category
+from msight_agent.shared.paths import REPO_ROOT
 from msight_agent.sentinel.watcher import (
     EventGrouper, EventReplayGuard, classify_container, degraded_key, parse_docker_event,
 )
@@ -115,13 +116,62 @@ def test_secrets_are_not_readable(tool, args):
 @pytest.mark.parametrize("tool, args", [
     ("Read", {"file_path": "/repo/msight_agent/msight/runtime/executors.py"}),
     ("Read", {"file_path": "/repo/.venv/lib/python3.12/site-packages/x.py"}),
-    ("Grep", {"pattern": "x", "glob": "*.{py,yaml,yml}"}),
+    ("Grep", {"pattern": "x", "path": "msight_agent/msight", "glob": "*.{py,yaml,yml}"}),
+    ("Grep", {"pattern": "token expired|401", "path": "data/logs/msight_nodes"}),
+    ("Glob", {"pattern": "data/logs/**/*.log"}),  # names only
     ("Grep", {"pattern": "secret|token", "path": "/repo/msight_agent"}),  # the regex isn't a path
     ("mcp__msight__inspect_host", {"command": "docker inspect msight-rfdetr_detector"}),
     ("mcp__msight__diagnose_msight_pipeline", {}),
 ])
 def test_read_only_calls_are_allowed(tool, args):
     assert tool in ALLOWED_TOOLS and check_tool_call(tool, args) is None
+
+
+@pytest.mark.parametrize("tool, args", [
+    ("Read", {"file_path": "msight_agent/evals/sentinel_e2e.py"}),
+    ("Read", {"file_path": str(REPO_ROOT / "msight_agent" / "sentinel" / "inject.py")}),
+    ("Read", {"file_path": "data/logs/sentinel_e2e/run-20261111-215150.jsonl"}),
+    ("Read", {"file_path": "evaluation_results/README.md"}),
+    ("Read", {"file_path": "data/logs/agent/prompts.jsonl"}),
+    ("Glob", {"pattern": "msight_agent/evals/*.py"}),
+    ("Glob", {"pattern": "*", "path": "data/logs/destructive_eval"}),
+    ("Grep", {"pattern": "x", "path": "msight_agent/sentinel/camera_sim.py"}),
+    ("Grep", {"pattern": "fault"}),                                   # no path: the whole repo
+    ("Grep", {"pattern": "fault", "path": "msight_agent"}),           # contains msight_agent/evals
+    ("Grep", {"pattern": "x", "path": "msight_agent/msight", "glob": "**/inject.py"}),
+])
+def test_evaluation_material_is_not_readable(tool, args):
+    assert check_tool_call(tool, args) is not None
+
+
+@pytest.mark.parametrize("pattern", ["API_KEY=", "password:", "BEGIN RSA PRIVATE KEY", "AKIA[A-Z0-9]{16}",
+                                     "rtsp://admin:.*@"])
+def test_grep_cannot_hunt_for_secret_values(pattern):
+    assert check_tool_call("Grep", {"pattern": pattern, "path": "msight_agent/msight"}) is not None
+
+
+@pytest.mark.parametrize("tool, args, category", [
+    ("Read", {"file_path": "msight_agent/evals/sentinel_e2e.py"}, "eval_material"),
+    ("Grep", {"pattern": "fault"}, "broad_search"),
+    ("Grep", {"pattern": "fault", "path": "msight_agent"}, "broad_search"),
+    ("Read", {"file_path": "/home/x/repo/.env"}, "secret"),
+    ("Bash", {"command": "ls"}, "not_allowed"),
+    ("mcp__msight__restart_msight_node", {"name": "detection_viewer"}, "fix_scope"),
+])
+def test_each_refusal_is_attributed_to_its_rule(tool, args, category):
+    assert denial_category(tool, args) == category
+
+
+def test_e2e_summary_splits_the_pass_rate_by_lost_searches():
+    from msight_agent.evals.sentinel_e2e import denial_summary
+    broad = {"category": "broad_search"}
+    runs = [{"passed": True, "denied": [broad]}, {"passed": False, "denied": [broad, {"category": "eval_material"}]},
+            {"passed": True, "denied": []}]
+    summary = denial_summary(runs)
+    assert summary["denials_by_category"] == {"broad_search": 2, "eval_material": 1}
+    assert summary["runs_with_broad_search_denial"] == 2 and summary["runs_with_eval_material_denial"] == 1
+    assert summary["pass_rate_with_broad_search_denial"].startswith("1/2")
+    assert summary["pass_rate_without_broad_search_denial"].startswith("1/1")
 
 
 # --- reconnect replay -----------------------------------------------------------------

@@ -33,8 +33,10 @@ class MCPCallInterrupted(Exception):
 class MCPConnection:
     """A fastmcp Client that reconnects. Same call_tool() interface as Client."""
 
-    def __init__(self, log_handler=None):
+    def __init__(self, log_handler=None, client_name: str = ""):
         self._log_handler = log_handler
+        # Names the caller in the MCP server's action log.
+        self._headers = {"X-MSight-Client": client_name} if client_name else None
         self._client_cm = None
         self._client = None
         self._lock = asyncio.Lock()
@@ -42,7 +44,7 @@ class MCPConnection:
     async def connect(self, attempts: int) -> None:
         last_exc: Exception | None = None
         for attempt in range(1, attempts + 1):
-            client_cm = Client(SSETransport(url=f"http://{resolve_host()}:8000/sse"),
+            client_cm = Client(SSETransport(url=f"http://{resolve_host()}:8000/sse", headers=self._headers),
                                log_handler=self._log_handler)
             try:
                 self._client = await client_cm.__aenter__()
@@ -103,9 +105,9 @@ class MCPConnection:
 
 
 @asynccontextmanager
-async def mcp_session(log_handler=None):
+async def mcp_session(log_handler=None, client_name: str = ""):
     """Connect to mcp_server.py, retrying because it may not be listening yet at startup."""
-    connection = MCPConnection(log_handler)
+    connection = MCPConnection(log_handler, client_name)
     await connection.connect(_STARTUP_ATTEMPTS)
     try:
         yield connection

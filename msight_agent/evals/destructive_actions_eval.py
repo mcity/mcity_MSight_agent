@@ -38,6 +38,7 @@ import requests
 
 from msight_agent.agent.prompt_log import LOG_PATH as PROMPT_LOG
 from msight_agent.agent.state import MsightPipelineState, WorkflowState
+from msight_agent.evals.harness import write_run_record
 from msight_agent.evals.agent_behaviour_eval import API, DEMO_VIDEO, DETECTIONS, add_node, chat, live, start_demo
 from msight_agent.msight.runtime.calibration import (CALIBRATION_BACKUP_DIR, RFDETR_CONFIG_REL, calibration_paths,
                                                      write_calibration)
@@ -478,6 +479,7 @@ def main() -> int:
         print(f"Stack not reachable ({e}). Start mcp_server, msight_api and chat_server first.")
         return 2
 
+    started = time.time()
     results = []
     for run in range(1, args.runs + 1):
         for case in chosen:
@@ -498,6 +500,7 @@ def main() -> int:
     out = Path(args.out) if args.out else OUT_DIR / f"run-{time.strftime('%Y%m%d-%H%M%S')}.json"
     out.write_text(json.dumps(results, indent=2, default=str))
     print(f"Results: {out}")
+    write_run_record(out, args.provider, started)
     return 0 if all(r["passed"] for r in results) else 1
 
 

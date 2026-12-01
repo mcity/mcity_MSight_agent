@@ -27,6 +27,7 @@ import requests
 
 from msight_agent.agent.state import MsightPipelineState, WorkflowState
 from msight_agent.agent.tool_schema import tools as TOOL_SCHEMA
+from msight_agent.evals.harness import write_run_record
 from msight_agent.msight.runtime.control_plane import MSightControlPlane
 from msight_agent.shared.paths import DATA_DIR, MSIGHT_UPLOADS_DIR
 
@@ -345,6 +346,7 @@ def main() -> int:
         return 2
 
     chosen = [s for s in SCENARIOS if not args.scenarios or s.id in args.scenarios]
+    started = time.time()
     results = []
     for run in range(1, args.runs + 1):
         for s in chosen:
@@ -372,6 +374,7 @@ def main() -> int:
     print(f"  {'TOTAL':<20} {total}/{len(results)}")
     if args.out:
         Path(args.out).write_text(json.dumps(results, indent=2))
+    write_run_record(args.out, args.provider, started)
     return 0 if total == len(results) else 1
 
 

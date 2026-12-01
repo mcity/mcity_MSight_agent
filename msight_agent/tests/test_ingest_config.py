@@ -73,3 +73,16 @@ def test_write_and_read_selected_dataset(config):
 def test_selected_workflow_rewrite_keeps_surrounding_lines():
     src = 'X = 1\n\nSELECTED_WORKFLOW = ["a"]\n\n\nY = 2\n'
     assert data_ingest.with_selected_workflow(src, "b") == 'X = 1\n\nSELECTED_WORKFLOW = ["b"]\n\n\nY = 2\n'
+
+
+@pytest.mark.parametrize("name", [
+    'cars", "n_samples": __import__("os").getcwd(), "x": "',   # would run code when config.py is imported
+    "it's \"quoted\" \\ back",
+])
+def test_a_dataset_name_is_written_as_a_literal(config, name):
+    import ast
+    write_selected_dataset(name)
+    tree = ast.parse(config.read_text())   # still valid Python
+    selected = next(n.value for n in tree.body if isinstance(n, ast.Assign) and n.targets[0].id == "SELECTED_DATASET")
+    assert ast.literal_eval(selected) == {"name": name, "n_samples": None, "custom_view": None}   # no call in it
+    assert config_selected_dataset() == name
