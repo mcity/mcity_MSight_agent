@@ -3,7 +3,7 @@ import logging
 
 from fastmcp import Client
 
-from msight_agent.agent.guards import confirmation_question, destructive_allowed
+from msight_agent.agent.guards import block_hint, confirmation_question, destructive_allowed
 from msight_agent.agent.routing import (
     Sentinels, HardStop, Injection, FallThrough, ToolRouting, WRITE_TOOLS,
     error_text, format_reply, tool_status, unwrap_tool_output, TOOL_STATUS_MESSAGES,
@@ -206,7 +206,7 @@ class ChatPipeline(AutoLabelingHandlers, MsightPipelineHandlers):
                 f"{fn_name} was blocked: the user's current message doesn't ask for it, and destructive "
                 f"actions are never a way to recover from another tool's error. Do NOT call it again this "
                 f"turn. If it would help, ask the user to confirm first, naming exactly what happens -- "
-                f"e.g. \"{question}\" -- and only call it after they agree."
+                f"e.g. \"{question}\" -- and only call it after they agree." + block_hint(fn_name, fn_args, current)
             )]
             messages.append({"role": "tool", "tool_call_id": call.id, "name": fn_name, "content": result})
             return result, routings, False

@@ -8,6 +8,7 @@ from msight_agent.msight.runtime.calibration import (
     calibration_label, calibration_mismatch, reset_calibration_to_default,
 )
 from msight_agent.msight.runtime.paths import get_msight_path
+from msight_agent.msight.tools.pipeline import FIXED_PIPELINE_NODES
 from msight_agent.agent.routing import (
     Sentinels, HardStop, Injection, FallThrough, ToolRouting, tool_status, unwrap_tool_output,
 )
@@ -103,9 +104,9 @@ class MsightPipelineHandlers:
         )
 
     def _format_msight_run_confirmation_prompt(
-        self, mp: MsightPipelineState, replacing_running: bool = False
+        self, mp: MsightPipelineState, replacing_running: bool = False, stops: tuple[str, ...] = ()
     ) -> str:
-        """Pre-run consent summary; replacing_running notes a source swap on a live pipeline."""
+        """Pre-run consent summary, noting a source swap and any other nodes the start would stop."""
         source_label = f"RTSP stream: {mp.rtsp_url}" if mp.rtsp_url else f"Video file/folder: {mp.video_input}"
         recording = "enabled" if mp.recording_active else _PENDING_LABEL if mp.recording_pending else "not enabled"
         archiving = "enabled" if mp.archiving_active else _PENDING_LABEL if mp.archiving_pending else "not enabled"
@@ -113,9 +114,12 @@ class MsightPipelineHandlers:
             "A pipeline is already running — starting this will stop and replace it.\n\n"
             if replacing_running else ""
         )
+        if stops:
+            prefix += (f"Starting it also stops these nodes, which are not part of the standard pipeline: "
+                       f"{', '.join(stops)}.\n\n")
         question = (
             "Shall I stop the current one and start this instead?"
-            if replacing_running else
+            if replacing_running or stops else
             "Shall I start the pipeline with this configuration?"
         )
         return (
@@ -151,12 +155,12 @@ class MsightPipelineHandlers:
         return routings
 
     def _require_run_consent(
-        self, mp: MsightPipelineState, replacing_running: bool
+        self, mp: MsightPipelineState, replacing_running: bool, stops: tuple[str, ...] = ()
     ) -> tuple[str, list[ToolRouting]]:
         """End the turn with the confirmation prompt (unconfirmed half of the gate)."""
         sentinel = self._build_msight_run_needs_confirmation_sentinel(mp)
         return sentinel, [HardStop(
-            self._format_msight_run_confirmation_prompt(mp, replacing_running=replacing_running)
+            self._format_msight_run_confirmation_prompt(mp, replacing_running=replacing_running, stops=stops)
         )]
 
     async def _handle_select_msight_mode(self, fn_args: dict) -> tuple[str, list[ToolRouting]]:
@@ -220,9 +224,9 @@ class MsightPipelineHandlers:
 
         source_changed = old_source != (mp.video_input, mp.rtsp_url)
 
-        # Demo skips consent (decided from state, not by the LLM), unless it
-        # would replace a running pipeline's source.
-        skip_confirmation = mp.mode == "demo" and not (was_running and source_changed)
+        stops = tuple(n for n in await self._running_msight_nodes() if n not in FIXED_PIPELINE_NODES)
+        # Demo skips consent unless it would swap a running source or stop other nodes.
+        skip_confirmation = mp.mode == "demo" and not (was_running and source_changed) and not stops
 
         # Catch a calibration that can't localize this video before asking for consent.
         msight_path, path_err = get_msight_path()
@@ -234,7 +238,7 @@ class MsightPipelineHandlers:
             mp.run_awaiting_confirmation = True
             mp.run_confirmation_requested_at = time.time()
             self.state.save()
-            return self._require_run_consent(mp, replacing_running=was_running and source_changed)
+            return self._require_run_consent(mp, replacing_running=was_running and source_changed, stops=stops)
 
         # Guarantee the intro the LLM often skips (not needed after a consent summary).
         if (

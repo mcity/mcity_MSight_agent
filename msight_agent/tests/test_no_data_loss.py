@@ -160,3 +160,8 @@ def test_valid_node_names(name):
 def test_rejected_node_names(name):
     assert _name_problem(name)
 
+
+def test_a_node_name_cannot_claim_another_detector_family():
+    assert _name_problem("yolo_detector", "rfdetr_detector")
+    assert _name_problem("yolo_detector", "yolo_onestage_detection") is None
+    assert _name_problem("rfdetr_2", "rfdetr_detector") is None
