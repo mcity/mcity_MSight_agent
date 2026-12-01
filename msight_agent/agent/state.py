@@ -1,7 +1,6 @@
 """Pydantic state machine over WORKFLOW_STATE in config.py: schemas, guards, persistence."""
 
 import ast
-import importlib
 import logging
 import re
 import time
@@ -10,9 +9,16 @@ from typing import ClassVar, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-import config.config as _cc
-
 from msight_agent.shared.paths import CONFIG_PATH
+
+
+def read_workflow_state() -> dict:
+    """WORKFLOW_STATE from config.py, parsed rather than re-imported (a reload can serve stale bytecode)."""
+    for node in ast.parse(CONFIG_PATH.read_text()).body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "WORKFLOW_STATE"
+                                                for t in node.targets):
+            return dict(ast.literal_eval(node.value))
+    raise KeyError("WORKFLOW_STATE not found in config.py")
 
 
 def config_selected_dataset() -> str:
@@ -425,8 +431,7 @@ class WorkflowState(BaseModel):
     @classmethod
     def load(cls) -> "WorkflowState":
         try:
-            importlib.reload(_cc)
-            state = cls.model_validate(cls._migrate(dict(_cc.WORKFLOW_STATE)))
+            state = cls.model_validate(cls._migrate(read_workflow_state()))
         except Exception as e:
             logging.warning(f"[STATE] Failed to load WorkflowState: {e} — using defaults")
             return cls()

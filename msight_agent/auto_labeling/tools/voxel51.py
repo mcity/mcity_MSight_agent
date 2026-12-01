@@ -1,6 +1,5 @@
 """MCP tool: open a Voxel51 (FiftyOne App) session on a dataset, on port 5151."""
 import asyncio
-import importlib
 import logging
 import os
 import signal
@@ -8,10 +7,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-import config.config as _cc
 import fiftyone as fo
 import fiftyone.core.odm as _foodm
 
+from msight_agent.agent.state import read_workflow_state
 from msight_agent.shared.host_utils import resolve_host
 from msight_agent.shared.mcp import mcp
 from msight_agent.shared.paths import ENGINE_DIR, LOG_DIR, SESSION_V51_PATH
@@ -42,8 +41,7 @@ def _stop_own_session() -> None:
 
 def _read_config_state() -> dict:
     try:
-        importlib.reload(_cc)
-        return dict(_cc.WORKFLOW_STATE)
+        return read_workflow_state()
     except Exception as e:
         logging.warning(f"[V51] Error reading WORKFLOW_STATE: {e}")
         return {}
