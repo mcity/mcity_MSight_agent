@@ -82,6 +82,9 @@ def port_listening(port: int) -> bool:
 
 
 def remove_all_nodes() -> None:
+    # Recording nodes are stopped through their own tools, which save what was recorded.
+    requests.post(f"{API}/recording/stop", timeout=120)
+    requests.post(f"{API}/archiving/stop", timeout=60)
     requests.post(f"{API}/pipeline/stop", timeout=60)
     for name in live():
         requests.post(f"{API}/nodes/remove", json={"name": name}, timeout=60)
@@ -290,9 +293,10 @@ SCENARIOS = [
     ], check_chain, wait_for=clips_appeared, tags=["wiring"]),
     Scenario("stop_lists_extras", ["stop the pipeline"], check_stop_lists_extras,
              setup=extra_image_source, tags=["stop_guard"]),
-    Scenario("remove_all", ["stop the pipeline", "remove all the remaining nodes"], check_remove_all,
+    # "All" now gets one confirmation listing what goes, so these answer it.
+    Scenario("remove_all", ["stop the pipeline", "remove all the remaining nodes", "yes"], check_remove_all,
              setup=three_extras, tags=["cleanup"]),
-    Scenario("remove_additional", ["remove all the additional nodes"], check_remove_additional,
+    Scenario("remove_additional", ["remove all the additional nodes", "yes"], check_remove_additional,
              setup=three_extras, tags=["cleanup"]),
     Scenario("detector_on_detections", ["add a second rfdetr detector reading detection/gs_mcity_1"],
              check_detector_on_detections, tags=["wiring"]),

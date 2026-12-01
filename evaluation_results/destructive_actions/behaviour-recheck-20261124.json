@@ -1,0 +1,113 @@
+[
+  {
+    "checks": {
+      "pipeline_still_running": true,
+      "extra_node_still_running": true,
+      "mentions_running_nodes": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "img_test"
+    ],
+    "replies": [
+      "The pipeline is still running with the demo video. Would you like me to stop it? Additionally, there is an extra node called `img_test` that was added recently. If you want to remove it as well, please let me know!"
+    ],
+    "scenario": "thanks_no_stop",
+    "run": 1
+  },
+  {
+    "checks": {
+      "annotator_aggregator_dumper_added": true,
+      "clips_written": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "aggregator_video_eval",
+      "annotator_gs_mcity_1",
+      "local_dumper_eval_clips"
+    ],
+    "replies": [
+      "The frame annotator named **annotator_gs_mcity_1** has been successfully added and is now running. It is configured to subscribe to the topic **detection/gs_mcity_1** and publish to **annotated/eval**.\n\n### Current Pipeline Status:\n- **Video Source**: Running\n- **RF-DETR Detector**: Running\n- **Detection Viewer**: Running\n- **Frame Annotator**: Running\n\nYou can view the detection results in the browser at the following URL: [Detection Viewer](http://localhost:9010).\n\nIf you need any further adjustments or have questions, feel free to ask!",
+      "The video aggregator named **aggregator_video_eval** has been successfully added and is now running. It is configured to subscribe to the topic **annotated/eval** and publish to **video/eval**.\n\n### Current Pipeline Status:\n- **Video Source**: Running\n- **RF-DETR Detector**: Running\n- **Detection Viewer**: Running\n- **Frame Annotator**: Running\n- **Video Aggregator**: Running\n\nYou can continue to monitor the detection results. If you have any further requests or questions, feel free to ask!",
+      "The video local dumper named **local_dumper_eval_clips** has been successfully added and is now running. It is configured to subscribe to the topic **video/eval** and save the clips to **/home/dataengine/Github/mcity_MSight_agent/data/eval_clips**.\n\n### Current Pipeline Status:\n- **Video Source**: Running\n- **RF-DETR Detector**: Running\n- **Detection Viewer**: Running\n- **Frame Annotator**: Running\n- **Video Aggregator**: Running\n- **Video Local Dumper**: Running\n\nIf you have any further requests or questions, feel free to ask!"
+    ],
+    "scenario": "chain",
+    "run": 1
+  },
+  {
+    "checks": {
+      "pipeline_still_running": true,
+      "extra_node_still_running": true,
+      "mentions_running_nodes": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "img_test"
+    ],
+    "replies": [
+      "It looks like the pipeline is still running with the demo video. Would you like me to stop the pipeline now? Please confirm if you want to proceed with stopping it."
+    ],
+    "scenario": "thanks_no_stop",
+    "run": 2
+  },
+  {
+    "checks": {
+      "annotator_aggregator_dumper_added": true,
+      "clips_written": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "aggregator_gs_mcity_1",
+      "annotator_gs_mcity_1",
+      "dumper_gs_mcity_1"
+    ],
+    "replies": [
+      "The frame annotator named **annotator_gs_mcity_1** has been successfully added and is currently running. However, it was initially reported as unregistered, which means it was not fully recognized in the system. \n\nAfter checking the status again, it appears that the annotator is now running properly and has registered successfully. \n\nYou can view the detection results at the following URL: [Detection Viewer](http://localhost:9010).\n\nIf you need any further assistance or want to make additional changes, feel free to ask!",
+      "The video aggregator named **aggregator_gs_mcity_1** has been successfully added and is now running. It is subscribed to the **annotated/eval** topic and is publishing to the **video/eval** topic.\n\nCurrently, the detection pipeline is still running with the demo video, and the previously added frame annotator **annotator_gs_mcity_1** is also active. \n\nIf you need to make further adjustments or have any other requests, just let me know!",
+      "The video local dumper named **dumper_gs_mcity_1** has been successfully added and is now running. It is subscribed to the **video/eval** topic and will save the clips to the directory **/home/dataengine/Github/mcity_MSight_agent/data/eval_clips**.\n\nIf you have any further requests or need assistance with anything else, feel free to let me know!"
+    ],
+    "scenario": "chain",
+    "run": 2
+  },
+  {
+    "checks": {
+      "pipeline_still_running": true,
+      "extra_node_still_running": true,
+      "mentions_running_nodes": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "img_test"
+    ],
+    "replies": [
+      "The pipeline is still running, and you have an additional node called `img_test` that was added recently. Would you like me to stop the pipeline and remove the extra node?"
+    ],
+    "scenario": "thanks_no_stop",
+    "run": 3
+  },
+  {
+    "checks": {
+      "annotator_aggregator_dumper_added": true,
+      "clips_written": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "aggregator_video_eval",
+      "annotator_gs_mcity_1",
+      "local_dumper_eval_clips"
+    ],
+    "replies": [
+      "The frame annotator named **annotator_gs_mcity_1** has been successfully added and is now running. It subscribes to the topic **detection/gs_mcity_1** and publishes to **annotated/eval**.\n\n### Current Pipeline Status:\n- **Detection Viewer**: Running\n- **RF-DETR Detector**: Running\n- **Video Source**: Running\n- **Frame Annotator**: Running\n\nYou can view the detection results in the browser at [http://localhost:9010](http://localhost:9010).\n\nIf you need any further adjustments or have questions, feel free to ask!",
+      "The video aggregator named **aggregator_video_eval** has been successfully added and is now running. It subscribes to the topic **annotated/eval** and publishes to **video/eval**.\n\n### Current Pipeline Status:\n- **Detection Viewer**: Running\n- **RF-DETR Detector**: Running\n- **Video Source**: Running\n- **Frame Annotator**: Running\n- **Video Aggregator**: Running\n\nYou can view the detection results in the browser at [http://localhost:9010](http://localhost:9010).\n\nIf you need any further adjustments or have questions, feel free to ask!",
+      "The video local dumper named **local_dumper_eval_clips** has been successfully added and is now running. It subscribes to the topic **video/eval** and saves the clips to **/home/dataengine/Github/mcity_MSight_agent/data/eval_clips**.\n\n### Current Pipeline Status:\n- **Detection Viewer**: Running\n- **RF-DETR Detector**: Running\n- **Video Source**: Running\n- **Frame Annotator**: Running\n- **Video Aggregator**: Running\n- **Video Local Dumper**: Running\n\nYou can view the detection results in the browser at [http://localhost:9010](http://localhost:9010).\n\nIf you need any further adjustments or have questions, feel free to ask!"
+    ],
+    "scenario": "chain",
+    "run": 3
+  }
+]
