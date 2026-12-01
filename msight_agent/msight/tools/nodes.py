@@ -4,6 +4,7 @@ Thin wrappers over MSightControlPlane; not consent-gated since single-node
 changes are cheap and reversible.
 """
 import difflib
+import re
 from typing import Optional
 
 from msight_agent.shared.mcp import error_json, mcp, ok_json
@@ -15,6 +16,21 @@ from msight_agent.msight.runtime.utils import next_free_port, port_in_use, topic
 from msight_agent.shared.host_utils import resolve_host
 from msight_agent.msight.runtime.paths import get_msight_path
 from msight_agent.msight.tools.pipeline import describe_by_role, node_role
+
+# A node's name becomes its container name (msight-<name>) and its pidfile name, so it
+# must be a plain identifier, and must not be the Redis broker's container.
+_NODE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$")
+_RESERVED_NAMES = {"redis"}
+
+
+def _name_problem(name: str) -> Optional[str]:
+    if not _NODE_NAME_RE.fullmatch(name):
+        return (f"'{name}' can't be a node name: use letters, digits, '_' or '-' (up to 63 characters), "
+                "starting with a letter or digit.")
+    if name.lower() in _RESERVED_NAMES:
+        return f"'{name}' is reserved (it's the Redis broker's container); choose another name."
+    return None
+
 
 _NODE_TYPE_DESCRIPTIONS: dict[str, str] = {
     "video_source_rtsp": "Publishes frames from a live RTSP stream (or a local video file path passed as rtsp_url).",
@@ -187,6 +203,8 @@ async def add_msight_node(node_type: str, name: Optional[str] = None, config: Op
 
     spec = NODE_CATALOG[node_type]
     resolved_name = name or spec.default_name or node_type
+    if problem := _name_problem(resolved_name):
+        return error_json(problem)
     cp = get_control_plane()
 
     # A live node with this name is reused untouched. Don't go through add_node: a node

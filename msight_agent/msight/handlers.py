@@ -51,18 +51,24 @@ class MsightPipelineHandlers:
             self.state.msight_pipeline = MsightPipelineState()
         return self.state.msight_pipeline
 
-    def _maybe_reset_msight_calibration(self, workflow_name: str) -> None:
-        """Reset calibration to the default on fresh entry, so uploads don't carry over."""
+    def _maybe_reset_msight_calibration(self, workflow_name: str) -> str:
+        """Reset calibration to the default on fresh entry, so uploads don't carry over to
+        the next session. A replaced calibration is backed up; returns a note saying where."""
         if workflow_name != "msight_pipeline":
-            return
+            return ""
         msight_path, err = get_msight_path()
         if err:
-            return
+            return ""
         try:
-            reset_calibration_to_default(msight_path)
-            logging.warning("[PIPELINE] msight_pipeline entry: calibration reset to shipped default")
+            backup = reset_calibration_to_default(msight_path)
         except Exception as e:
             logging.warning(f"[PIPELINE] Failed to reset calibration to default: {e}")
+            return ""
+        if backup is None:
+            return ""
+        logging.warning(f"[PIPELINE] msight_pipeline entry: calibration reset to default, previous files in {backup}")
+        return (f" The camera calibration was reset to the demo default; the previously uploaded "
+                f"calibration files were saved to {backup} and can be uploaded again.")
 
     async def _handle_confirm_msight_run(self) -> tuple[str, list[ToolRouting]]:
         mp = self._msight_state()

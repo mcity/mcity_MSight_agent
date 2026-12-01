@@ -1,12 +1,17 @@
 """Camera calibration files for the live pipeline: status, labels, upload, reset."""
 import hashlib
+import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Optional
 
 import yaml
 
 from msight_agent.msight.runtime.paths import get_msight_path
+from msight_agent.shared.paths import DATA_DIR
+
+CALIBRATION_BACKUP_DIR = DATA_DIR / "msight" / "calibration_backups"
 
 # RF-DETR's config names the calibration files (paths relative to the config). Read them
 # from there: MSight_Vision has moved them between versions.
@@ -109,14 +114,26 @@ def write_calibration(msight_path: Path, intrinsics: bytes, locmap: bytes) -> No
         dest.write_bytes(data)
 
 
-def reset_calibration_to_default(msight_path: Path) -> None:
-    """Restore the demo calibration via `git show HEAD:<path>` (touches only those two files)."""
+def reset_calibration_to_default(msight_path: Path) -> Optional[Path]:
+    """Restore the demo calibration via `git show HEAD:<path>` (touches only those two files).
+    Anything else in their place is copied to a backup folder first, which is returned."""
+    if calibration_status(msight_path)["state"] == "default":
+        return None
+    paths = calibration_paths(msight_path)
+    backup = None
+    if any(p.is_file() for p in paths):
+        backup = CALIBRATION_BACKUP_DIR / time.strftime("%Y%m%d-%H%M%S")
+        backup.mkdir(parents=True, exist_ok=True)
+        for p in paths:
+            if p.is_file():
+                shutil.copy2(p, backup / p.name)
+
     def shipped(rel: Path) -> bytes:
         return subprocess.run(["git", "show", f"HEAD:{rel.as_posix()}"],
                               cwd=msight_path, capture_output=True, check=True).stdout
 
-    write_calibration(msight_path, *(shipped(p.relative_to(msight_path.resolve()))
-                                     for p in calibration_paths(msight_path)))
+    write_calibration(msight_path, *(shipped(p.relative_to(msight_path.resolve())) for p in paths))
+    return backup
 
 
 def locmap_problem(x_shape: tuple, y_shape: tuple, principal_point: tuple[float, float]) -> Optional[str]:

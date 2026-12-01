@@ -383,14 +383,15 @@ class ChatPipeline(AutoLabelingHandlers, MsightPipelineHandlers):
 
             logging.warning(f"[PIPELINE] switch_workflow full-reset: '{workflow_name}'")
 
+        calibration_note = ""
         if workflow_name:
             self.state = self.state.reset_for_workflow(workflow_name)
-            self._maybe_reset_msight_calibration(workflow_name)
+            calibration_note = self._maybe_reset_msight_calibration(workflow_name)
         else:
             # Keeps the conversation's history budget, like reset_for_workflow.
             self.state = WorkflowState(turns_since_reset=self.state.turns_since_reset)
             self.state.save()
-        result = unwrap_tool_output(await mcp_client.call_tool(fn_name, fn_args))
+        result = unwrap_tool_output(await mcp_client.call_tool(fn_name, fn_args)) + calibration_note
         return result, [await self._post_workflow_select_routing(workflow_name)]
 
     async def _post_workflow_select_routing(self, workflow_name: str) -> ToolRouting:

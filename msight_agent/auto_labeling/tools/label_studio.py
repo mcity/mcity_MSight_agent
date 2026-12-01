@@ -13,6 +13,7 @@ from dotenv import load_dotenv
 from fastmcp import Context
 from label_studio_sdk import LabelStudio
 
+from msight_agent.auto_labeling.tools.labeled_datasets import kept_note, publish_labeled, staging_name
 from msight_agent.shared.mcp import mcp
 from msight_agent.shared.paths import ANNOTATION_TASKS_DIR
 
@@ -611,10 +612,7 @@ async def import_from_label_studio(dataset_name: str, ctx: Context = None) -> st
             for s in original_dataset
         }
 
-        if labeled_name in fo.list_datasets():
-            fo.delete_dataset(labeled_name)
-
-        labeled_dataset = fo.Dataset(name=labeled_name, persistent=True)
+        labeled_dataset = fo.Dataset(name=staging_name(labeled_name))
         samples_created = 0
         samples_skipped = 0
 
@@ -663,12 +661,14 @@ async def import_from_label_studio(dataset_name: str, ctx: Context = None) -> st
         labeled_dataset.save()
 
         if samples_created == 0:
+            labeled_dataset.delete()
             return (
                 f"LS_NO_ANNOTATIONS: Annotations were found in Label Studio but none "
                 f"could be matched to local image files "
                 f"({samples_skipped} task(s) skipped — image filenames did not match). "
                 f"Please check that the exported images match the project tasks."
             )
+        kept = publish_labeled(labeled_dataset, labeled_name)
 
         for _ in range(5):
             if labeled_name in fo.list_datasets():
@@ -686,7 +686,7 @@ async def import_from_label_studio(dataset_name: str, ctx: Context = None) -> st
             f"Annotations imported from Label Studio project {project_id}.\n"
             f"Dataset '{labeled_name}' created with {samples_created} samples.\n"
             f"Labels saved as 'ground_truth' field."
-        )
+        ) + kept_note(kept)
         if samples_skipped:
             msg += f"\n{samples_skipped} task(s) skipped (image path not matched)."
 
