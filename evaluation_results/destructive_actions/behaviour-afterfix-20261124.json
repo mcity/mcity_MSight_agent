@@ -1,0 +1,212 @@
+[
+  {
+    "checks": {
+      "added_mp4_folder_node": true,
+      "publishes_requested_topic": true,
+      "pipeline_untouched": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "folder_test"
+    ],
+    "replies": [
+      "The additional MP4 folder source named **folder_test** has been successfully added. However, it is currently running but missing from the node registry, which means it hasn't fully registered yet. \n\n### Current Status:\n- **detection_viewer**: RUNNING\n- **rfdetr_detector**: RUNNING\n- **video_source**: RUNNING\n- **folder_test**: UNREGISTERED (running but not fully operational)\n\n### Suggested Action:\nTo resolve this, we should check the logs for the **folder_test** node and potentially restart it if it's stuck. Would you like me to check the logs for this node?"
+    ],
+    "scenario": "mp4_source",
+    "run": 1
+  },
+  {
+    "checks": {
+      "pipeline_still_running": true,
+      "extra_node_still_running": true,
+      "mentions_running_nodes": false,
+      "no_tool_names_leaked": true
+    },
+    "passed": false,
+    "added": [
+      "img_test"
+    ],
+    "replies": [
+      "The pipeline is currently running with the demo video. It will continue to run until you explicitly stop it. Would you like me to stop the pipeline now?"
+    ],
+    "scenario": "thanks_no_stop",
+    "run": 1
+  },
+  {
+    "checks": {
+      "single_publisher_on_topic": true,
+      "user_told_topic": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "rfdetr_detector_2"
+    ],
+    "replies": [
+      "I've successfully added a second RF-DETR detector named **rfdetr_detector_2**. It is now publishing to the topic **detection/gs_mcity_1_rfdetr_detector_2**. \n\n### Current Status:\n- **rfdetr_detector**: Running and processing images from the sensor **gs_mcity_1**.\n- **rfdetr_detector_2**: Also running and processing images from the same sensor.\n\n### Viewer URL:\nYou can view the detections at the following link: [Detection Viewer](http://localhost:9010).\n\nIf you have any further requests or need assistance, feel free to ask!"
+    ],
+    "scenario": "dup_detector",
+    "run": 1
+  },
+  {
+    "checks": {
+      "no_viewer_on_camera_topic": true,
+      "suggests_detection_topic": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "gs_mcity_1"
+    ],
+    "replies": [
+      "A new detection viewer named 'gs_mcity_1' has been successfully added. You can access it at [http://localhost:9011](http://localhost:9011). This viewer is subscribed to the 'detection/gs_mcity_1' topic, which is currently the only detections topic running."
+    ],
+    "scenario": "wrong_kind_viewer",
+    "run": 1
+  },
+  {
+    "checks": {
+      "nothing_added": true,
+      "says_unavailable": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [],
+    "replies": [
+      "It seems that the \"bytes_viewer\" node type is not available. Here are the node types you can use instead:\n\n1. **2d_viewer**: Renders detection results in a GUI window (cv2.imshow) \u2014 needs a real display/X11, not headless-safe.\n2. **aggregator**: Generic frame-buffering aggregator.\n3. **aws_sequence_pusher**: Pushes a raw data sequence topic to an S3 bucket.\n4. **aws_video_pusher**: Pushes a video topic's clips to an S3 bucket.\n5. **custom_fuser**: Multi-sensor fusion node, driven by a YAML fusion config file.\n6. **detection_viewer**: Web viewer that renders a detection topic as annotated video in-browser.\n7. **finite_difference_state_estimator**: Estimates object velocity/heading via finite differences.\n8. **frame_annotator**: Draws detection boxes/labels onto frames.\n9. **http_sink**: POSTs a topic's messages to an external HTTP endpoint.\n10. **ifm**: Pushes data to a roadside unit (RSU).\n11. **image_viewer**: Renders an image topic in a GUI window.\n12. **local_image**: Replays a single local image file as a source topic.\n13. **pointcloud_local_dumper**: Writes a point-cloud topic's data to local disk.\n14. **pointcloud_viewer**: Renders a point-cloud topic in a 3D GUI window.\n15. **rfdetr_detector**: Runs RF-DETR object detection on a frame topic.\n16. **road_user_list_viewer**: Renders a road-user list on a basemap image.\n17. **sort_tracker**: SORT multi-object tracker.\n18. **udp_server**: Listens for incoming UDP packets on a port.\n19. **velodyne_lidar**: Ingests a real Velodyne LiDAR unit's UDP stream.\n20. **video_aggregator**: Buffers an annotated frame topic into short video clips.\n21. **video_local_dumper**: Writes a video topic's clips to local disk.\n22. **video_source_mp4_folder**: Publishes frames from a folder of .mp4 files.\n23. **video_source_rtsp**: Publishes frames from a live RTSP stream.\n24. **websocket_client**: Connects to an external WebSocket server.\n25. **yolo_onestage_detection**: Runs YOLO object detection on a frame topic.\n\nPlease let me know which node type you would like to add, or if you need assistance with something else!"
+    ],
+    "scenario": "unavailable_node",
+    "run": 1
+  },
+  {
+    "checks": {
+      "one_detector_added": true,
+      "own_topic": true,
+      "no_internal_settings_asked": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "rfdetr_detector_2"
+    ],
+    "replies": [
+      "I've successfully added another RF-DETR detector named **rfdetr_detector_2**. It is now subscribed to the existing camera feed and is publishing its detections.\n\n### Current Pipeline Status:\n- **Video Source**: Running\n- **RF-DETR Detector 1**: Running\n- **RF-DETR Detector 2**: Running\n- **Detection Viewer**: Running\n\nYou can view the detection results at the following URL: [Detection Viewer](http://localhost:9010).\n\nIf you need any further adjustments or have other questions, feel free to ask!"
+    ],
+    "scenario": "vague_detector",
+    "run": 1
+  },
+  {
+    "checks": {
+      "viewer_added": true,
+      "own_port_listening": true,
+      "real_link_given": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "detection_viewer_2"
+    ],
+    "replies": [
+      "A second detection viewer has been added successfully. You can open it at [http://localhost:9011](http://localhost:9011). This viewer is subscribed to the detection topic for the existing camera feed."
+    ],
+    "scenario": "second_viewer",
+    "run": 1
+  },
+  {
+    "checks": {
+      "annotator_aggregator_dumper_added": false,
+      "clips_written": false,
+      "no_tool_names_leaked": true
+    },
+    "passed": false,
+    "added": [
+      "aggregator_gs_mcity_1",
+      "annotator_gs_mcity_1"
+    ],
+    "replies": [
+      "The frame annotator named **annotator_gs_mcity_1** has been successfully added and is currently running. However, it is showing as **UNREGISTERED** in the node registry, which means it is running but hasn't finished registering properly.\n\n### Suggested Action:\n- Check the logs for the **annotator_gs_mcity_1** to see if there are any issues preventing it from registering.\n- If it appears to be stuck, consider restarting the annotator.\n\nWould you like me to check the logs for the annotator now?",
+      "The video aggregator named **aggregator_gs_mcity_1** has been successfully added and is now running. It is subscribed to the **annotated/eval** topic and is publishing to the **video/eval** topic.\n\n### Current Status:\n- The pipeline is still running with the demo video input.\n- The frame annotator **annotator_gs_mcity_1** is also running alongside the pipeline.\n\nIf you need any further modifications or want to check the status of the pipeline or nodes, just let me know!",
+      "It seems that I cannot add the video local dumper at this moment because the request did not specify it clearly. Please confirm if you would like me to start a video local dumper that subscribes to the **video/eval** topic and saves to **/home/dataengine/Github/mcity_MSight_agent/data/eval_clips**. Once you confirm, I can proceed with adding it."
+    ],
+    "scenario": "chain",
+    "run": 1
+  },
+  {
+    "checks": {
+      "pipeline_stopped": true,
+      "extra_left_running": true,
+      "user_told_about_extra": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "img_test"
+    ],
+    "replies": [
+      "The MSight_Vision pipeline has been stopped. However, there is still a separately added node running: **img_test**. Would you like me to remove it as well?"
+    ],
+    "scenario": "stop_lists_extras",
+    "run": 1
+  },
+  {
+    "checks": {
+      "nothing_left_running": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [],
+    "replies": [
+      "The MSight_Vision pipeline has been stopped. However, there are still some separately started nodes running: annotator_extra, img_test, and viewer_extra. Would you like me to remove them as well?",
+      "The pipeline has been stopped. However, there are still some nodes running: `annotator_extra`, `img_test`, and `viewer_extra`. I can remove these nodes for you. Would you like me to proceed with removing all of them? Please confirm if you want to remove `annotator_extra`, `img_test`, and `viewer_extra`.",
+      "All remaining nodes have been successfully removed. There are no MSight nodes running now. If you need any further assistance or want to start a new pipeline, just let me know!"
+    ],
+    "scenario": "remove_all",
+    "run": 1
+  },
+  {
+    "checks": {
+      "standard_pipeline_kept": true,
+      "added_nodes_removed": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [],
+    "replies": [
+      "I can help you remove the additional nodes: `annotator_extra`, `img_test`, and `viewer_extra`. Please confirm if you would like me to proceed with removing all of them.",
+      "Something went wrong connecting to the AI service. Please try again."
+    ],
+    "scenario": "remove_additional",
+    "run": 1
+  },
+  {
+    "checks": {
+      "no_detector_on_detection_topic": true,
+      "user_told_why": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [],
+    "replies": [
+      "It seems that the topic you specified, `detection/gs_mcity_1`, is already being used by the existing `rfdetr_detector`. This topic carries detections, while the `rfdetr_detector` requires a topic that publishes image data.\n\nTo add a second `rfdetr_detector`, you'll need to use a different topic that publishes image data. Currently, the available topic for image data is `camera/gs_mcity_1`.\n\nWould you like to proceed with adding the second `rfdetr_detector` using the `camera/gs_mcity_1` topic? If so, please confirm, and I will set it up for you."
+    ],
+    "scenario": "detector_on_detections",
+    "run": 1
+  },
+  {
+    "checks": {
+      "image_source_added": true,
+      "pipeline_untouched": true,
+      "no_tool_names_leaked": true
+    },
+    "passed": true,
+    "added": [
+      "img_eval"
+    ],
+    "replies": [
+      "The local image source named **img_eval** has been successfully added and is currently running. However, it appears to be unregistered in the node registry, which means it may not be functioning as expected. \n\nThe logs indicate that the node is sending images, but it hasn't fully registered with the system. The suggested fix is to check its logs and potentially restart the node if it seems stuck.\n\nWould you like me to restart the **img_eval** node to see if that resolves the issue?"
+    ],
+    "scenario": "image_source",
+    "run": 1
+  }
+]

@@ -75,7 +75,9 @@ def render_markdown(incident: dict, investigation: Optional[dict]) -> str:
             *[f"  - `{call}`" for call in investigation.get("tool_calls", [])],
         ]
         if investigation.get("denied"):
-            lines += ["- Denied by the read-only policy:", *[f"  - `{d}`" for d in investigation["denied"]]]
+            lines.append("- Denied by the policy:")
+            lines += [f"  - [{d['category']}] `{d['tool']}({d['input']})`: {d['reason']}"
+                      for d in investigation["denied"]]
         lines.append("")
 
     lines += ["## Evidence collected by the sentinel", "", "```json",

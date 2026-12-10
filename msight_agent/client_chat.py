@@ -11,7 +11,7 @@ from socketserver import TCPServer
 
 import requests
 
-from msight_agent.shared.host_utils import resolve_host
+from msight_agent.shared.host_utils import BIND_HOST, resolve_host
 
 host = resolve_host()
 STREAM_URL = f"http://{host}:8001/chat/stream"
@@ -75,7 +75,7 @@ class _UIHandler(SimpleHTTPRequestHandler):
 
 
 def _serve_ui():
-    with TCPServer(("", UI_PORT), _UIHandler) as httpd:
+    with TCPServer((BIND_HOST, UI_PORT), _UIHandler) as httpd:
         print(f"[UI] Serving {UI_DIR} at http://{host}:{UI_PORT}/")
         httpd.serve_forever()
 

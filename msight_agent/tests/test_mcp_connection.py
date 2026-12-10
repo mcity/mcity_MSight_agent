@@ -1,9 +1,10 @@
 """MCPConnection survives mcp_server.py restarting. Before this, a restart made every
 later tool call return an empty result and the model flailed through unrelated tools."""
 import asyncio
+from types import SimpleNamespace
 
 import pytest
-from fastmcp.exceptions import ClientError
+from fastmcp.exceptions import ClientError, ToolError
 
 from msight_agent.shared import mcp_connection
 from msight_agent.shared.mcp_connection import MCPCallInterrupted, MCPConnection, MCPUnavailable
@@ -25,7 +26,7 @@ class FakeClient:
         if self.fail_calls:
             self.fail_calls -= 1
             raise RuntimeError("Connection closed")
-        return "ok"
+        return SimpleNamespace(content="ok")
 
 
 def _connection(monkeypatch, first: FakeClient, after_reconnect: FakeClient | None):
@@ -76,6 +77,12 @@ def test_unreachable_server_raises_unavailable(monkeypatch):
 
 def test_a_tools_own_error_is_not_a_connection_problem(monkeypatch):
     conn = _connection(monkeypatch, FakeClient(error=ClientError("bad args")), FakeClient())
+    with pytest.raises(ClientError):
+        asyncio.run(conn.call_tool("get_msight_status", {}))
+
+
+def test_a_tool_error_from_fastmcp_3_is_a_client_error(monkeypatch):
+    conn = _connection(monkeypatch, FakeClient(error=ToolError("bad args")), FakeClient())
     with pytest.raises(ClientError):
         asyncio.run(conn.call_tool("get_msight_status", {}))
 

@@ -16,8 +16,11 @@ from msight_agent.msight.tools import (  # noqa: F401
     record_archive,
     reference,
 )
+from msight_agent.shared import action_log
+from msight_agent.shared.host_utils import BIND_HOST
 from msight_agent.shared.mcp import mcp
 
 if __name__ == "__main__":
+    action_log.install(mcp)
     # access_log=False: each SSE JSON-RPC message is its own POST, flooding the log.
-    mcp.run(transport="sse", host="0.0.0.0", port=8000, uvicorn_config={"access_log": False})
+    mcp.run(transport="sse", host=BIND_HOST, port=8000, uvicorn_config={"access_log": False})

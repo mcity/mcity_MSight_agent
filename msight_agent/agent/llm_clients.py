@@ -57,6 +57,9 @@ def _tool_call_fields(tc) -> tuple[str, str, dict]:
 
 
 class BaseLLMClient(ABC):
+    # Token counts of the last chat() call, for the prompt log; None if it failed.
+    last_usage: Optional[dict] = None
+
     @abstractmethod
     async def chat(self, messages, tools: Optional[List] = None, tool_choice: Optional[str] = None):
         raise NotImplementedError
@@ -96,7 +99,10 @@ class _OpenAICompatibleClient(BaseLLMClient):
             kwargs["parallel_tool_calls"] = False  # prevents missing-field errors with tool_choice="required"
         if tool_choice:
             kwargs["tool_choice"] = tool_choice
+        self.last_usage = None
         response = await self.client.chat.completions.create(**kwargs)
+        if usage := getattr(response, "usage", None):
+            self.last_usage = {"input_tokens": usage.prompt_tokens, "output_tokens": usage.completion_tokens}
         return response.choices[0].message
 
 
@@ -132,12 +138,15 @@ class GeminiClient(BaseLLMClient):
                 "function_calling_config": {"mode": "any" if tool_choice == "required" else "auto"}
             }
 
+        self.last_usage = None
         try:
             response = await model.generate_content_async(contents, **kwargs)
         except Exception as e:
             logging.warning(f"[GEMINI] API error: {e}")
             raise
-
+        if usage := getattr(response, "usage_metadata", None):
+            self.last_usage = {"input_tokens": usage.prompt_token_count,
+                               "output_tokens": usage.candidates_token_count}
         return self._to_fake_message(response)
 
     async def _summarize(self, prompt: str) -> str:
@@ -264,12 +273,16 @@ class ClaudeClient(BaseLLMClient):
             kwargs["tools"] = converted
             kwargs["tool_choice"] = {"type": "any"} if tool_choice == "required" else {"type": "auto"}
 
+        self.last_usage = None
         try:
             response = await self.client.messages.create(**kwargs)
         except Exception as e:
             logging.warning(f"[CLAUDE] API error: {e}")
             raise
-
+        if usage := getattr(response, "usage", None):
+            self.last_usage = {"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
+                               "cache_read_input_tokens": usage.cache_read_input_tokens or 0,
+                               "cache_creation_input_tokens": usage.cache_creation_input_tokens or 0}
         return self._to_fake_message(response)
 
     @staticmethod

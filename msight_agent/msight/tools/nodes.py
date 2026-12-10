@@ -4,6 +4,8 @@ Thin wrappers over MSightControlPlane; not consent-gated since single-node
 changes are cheap and reversible.
 """
 import difflib
+import json
+import re
 from typing import Optional
 
 from msight_agent.shared.mcp import error_json, mcp, ok_json
@@ -14,7 +16,37 @@ from msight_agent.msight.runtime.control_plane import get_control_plane
 from msight_agent.msight.runtime.utils import next_free_port, port_in_use, topic_list
 from msight_agent.shared.host_utils import resolve_host
 from msight_agent.msight.runtime.paths import get_msight_path
+from msight_agent.msight.tools import record_archive
 from msight_agent.msight.tools.pipeline import describe_by_role, node_role
+
+# A node's name becomes its container name (msight-<name>) and its pidfile name, so it
+# must be a plain identifier, and must not be the Redis broker's container.
+_NODE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$")
+_RESERVED_NAMES = {"redis"}
+
+
+# A name must not claim another detector family than the node runs.
+_FAMILY_TYPES = {"yolo": "yolo_onestage_detection", "rfdetr": "rfdetr_detector", "rf-detr": "rfdetr_detector"}
+# Removing one of these stops its recording/archiving properly, so the footage is saved.
+_RECORDING_NODES = {"frame_annotator": record_archive.stop_msight_recording,
+                    "video_aggregator": record_archive.stop_msight_recording,
+                    "local_dumper": record_archive.stop_msight_recording,
+                    "s3_pusher": record_archive.stop_msight_archiving}
+
+
+def _name_problem(name: str, node_type: str = "") -> Optional[str]:
+    if node_type in _FAMILY_TYPES.values():
+        for family, family_type in _FAMILY_TYPES.items():
+            if family in name.lower() and node_type != family_type:
+                return (f"'{name}' suggests a {family} model, but '{node_type}' isn't one. "
+                        f"Use '{family_type}' for that, or a name that matches what runs.")
+    if not _NODE_NAME_RE.fullmatch(name):
+        return (f"'{name}' can't be a node name: use letters, digits, '_' or '-' (up to 63 characters), "
+                "starting with a letter or digit.")
+    if name.lower() in _RESERVED_NAMES:
+        return f"'{name}' is reserved (it's the Redis broker's container); choose another name."
+    return None
+
 
 _NODE_TYPE_DESCRIPTIONS: dict[str, str] = {
     "video_source_rtsp": "Publishes frames from a live RTSP stream (or a local video file path passed as rtsp_url).",
@@ -187,6 +219,8 @@ async def add_msight_node(node_type: str, name: Optional[str] = None, config: Op
 
     spec = NODE_CATALOG[node_type]
     resolved_name = name or spec.default_name or node_type
+    if problem := _name_problem(resolved_name, node_type):
+        return error_json(problem)
     cp = get_control_plane()
 
     # A live node with this name is reused untouched. Don't go through add_node: a node
@@ -262,6 +296,11 @@ async def add_msight_node(node_type: str, name: Optional[str] = None, config: Op
 async def remove_msight_node(name: str) -> str:
     if err := get_msight_path()[1]:
         return error_json(err)
+    if name in _RECORDING_NODES and await get_control_plane().is_alive(name):
+        stopped = json.loads(await _RECORDING_NODES[name]())
+        return ok_json(f"'{name}' is part of a recording, so the recording was stopped and saved instead of "
+                       f"removing the node on its own: {stopped.get('message', '')}", name=name,
+                       **{k: v for k, v in stopped.items() if k not in ("status", "message")})
     cp = get_control_plane()
     existed = cp.is_tracked(name) or await cp.is_alive(name)
     try:

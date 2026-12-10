@@ -40,6 +40,7 @@ def log_llm_call(
     user_message: str,
     assistant_message=None,
     error: str = "",
+    usage: dict | None = None,
 ) -> None:
     """Write one record. `messages` is the exact list handed to the provider."""
     record = {
@@ -58,6 +59,7 @@ def log_llm_call(
             "tool_calls": _tool_calls_to_json(assistant_message),
         } if assistant_message is not None else None,
         "error": error,
+        "usage": usage,
     }
     try:
         LOG_PATH.parent.mkdir(parents=True, exist_ok=True)

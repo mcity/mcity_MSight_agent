@@ -19,6 +19,7 @@ from cvat_sdk.core.proxies.tasks import ResourceType
 from dotenv import load_dotenv
 from fastmcp import Context
 
+from msight_agent.auto_labeling.tools.labeled_datasets import kept_note, publish_labeled, staging_name
 from msight_agent.shared.mcp import mcp
 from msight_agent.shared.paths import ANNOTATION_TASKS_DIR
 
@@ -121,6 +122,8 @@ def _create_and_upload_batch(
     """Create one CVAT task and upload its images with the SDK's chunked uploader, which
     splits large uploads into requests the server accepts. Blocking: run it in a thread."""
     pbar = _make_cvat_progress_reporter(ctx, loop, task_name) if ctx and loop else None
+    # Tasks of this name that existed before (the user's own, or an earlier export) are never removed.
+    preexisting = {t.id for t in client.tasks.list() if t.name == task_name}
     retries = 3
     for attempt in range(retries):
         try:
@@ -137,9 +140,9 @@ def _create_and_upload_batch(
             return task.id
         except Exception as upload_err:
             is_transient = any(code in str(upload_err) for code in _TRANSIENT_ERRORS)
-            # A failed upload can leave its task behind: remove it by name before retrying.
+            # A failed upload can leave its task behind: remove that one before retrying.
             for t in client.tasks.list():
-                if t.name == task_name:
+                if t.name == task_name and t.id not in preexisting:
                     try:
                         client.tasks.remove_by_ids([t.id])
                         logging.warning(f"[CVAT] Cleaned up partial task {t.id} before retry")
@@ -487,9 +490,7 @@ async def import_from_cvat(dataset_name: str, ctx: Context = None) -> str:
         original_dataset = fo.load_dataset(dataset_name)
         data_path = str(Path(original_dataset.first().filepath).parent)
 
-        if labeled_name in fo.list_datasets():
-            fo.delete_dataset(labeled_name)
-        final_dataset = fo.Dataset(name=labeled_name)
+        final_dataset = fo.Dataset(name=staging_name(labeled_name))
 
         errors = []
         for i, task_id in enumerate(task_ids, start=1):
@@ -507,14 +508,14 @@ async def import_from_cvat(dataset_name: str, ctx: Context = None) -> str:
                 await ctx.log(f"Task {i}/{num_tasks} (ID {task_id}) merged — {len(final_dataset)} samples so far")
 
         if len(final_dataset) == 0:
-            fo.delete_dataset(labeled_name)
+            final_dataset.delete()
             detail = "\n".join(errors) if errors else "no annotations were found."
             return (
                 f"None of the {num_tasks} CVAT task(s) for '{dataset_name}' produced annotations.\n{detail}\n"
                 f"Please annotate the images in CVAT first, then try importing again."
             )
 
-        final_dataset.persistent = True
+        kept = publish_labeled(final_dataset, labeled_name)
 
         for _ in range(5):
             if labeled_name in fo.list_datasets():
@@ -533,7 +534,7 @@ async def import_from_cvat(dataset_name: str, ctx: Context = None) -> str:
             f"Annotations imported successfully from {num_tasks} CVAT task(s).\n"
             f"New dataset '{labeled_name}' created with {len(final_dataset)} samples.\n"
             f"Labels saved as 'ground_truth' field."
-        )
+        ) + kept_note(kept)
         if errors:
             msg += "\n\nSome tasks had no annotations and were skipped:\n" + "\n".join(errors)
         logging.info(msg)

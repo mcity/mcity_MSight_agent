@@ -17,7 +17,7 @@ from claude_agent_sdk import (
     UserMessage,
 )
 
-from msight_agent.sentinel.policy import MCP_SERVER_NAME, REPORT_TOOL
+from msight_agent.sentinel.policy import MCP_SERVER_NAME, REPORT_TOOL, denial_category
 from msight_agent.sentinel.stream import friendly_step
 from msight_agent.shared.paths import REPO_ROOT
 
@@ -37,18 +37,20 @@ def _describe_call(block: ToolUseBlock) -> str:
 async def run_session(prompt: str, *, system_prompt: str, policy: Callable[[str, dict], Optional[str]],
                       tools: list[str], allowed_tools: list[str], output_schema: dict, add_dirs: list[str],
                       say: Callable[[str], None], progress: Optional[Callable[[str], None]], model: str,
-                      mcp_url: str, max_turns: int, max_budget_usd: float) -> dict:
+                      mcp_url: str, max_turns: int, max_budget_usd: float, client_name: str) -> dict:
     """One Claude Agent SDK session against the MSight MCP server. Every tool call goes
     through `policy` (None = allowed, else the reason it's denied) in a PreToolUse hook,
     on top of permission_mode="dontAsk" and the allowed-tool list."""
-    denied: list[str] = []
+    denied: list[dict] = []
 
     async def guard(hook_input, tool_use_id, context):
-        reason = policy(hook_input["tool_name"], hook_input.get("tool_input") or {})
+        tool_name, tool_input = hook_input["tool_name"], hook_input.get("tool_input") or {}
+        reason = policy(tool_name, tool_input)
         if reason is None:
             return {}
-        denied.append(f"{hook_input['tool_name']}: {reason}")
-        say(f"   [denied] {hook_input['tool_name']}: {reason}")
+        denied.append({"tool": tool_name, "input": tool_input, "category": denial_category(tool_name, tool_input),
+                       "reason": reason})
+        say(f"   [denied] {tool_name}: {reason}")
         return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                        "permissionDecisionReason": reason}}
 
@@ -58,7 +60,8 @@ async def run_session(prompt: str, *, system_prompt: str, policy: Callable[[str,
         tools=tools,
         allowed_tools=allowed_tools,
         permission_mode="dontAsk",
-        mcp_servers={MCP_SERVER_NAME: {"type": "sse", "url": mcp_url}},
+        mcp_servers={MCP_SERVER_NAME: {"type": "sse", "url": mcp_url,
+                                       "headers": {"X-MSight-Client": client_name}}},  # for the action log
         strict_mcp_config=True,
         setting_sources=[],   # ignore ~/.claude and project settings: same behaviour everywhere
         cwd=str(REPO_ROOT),

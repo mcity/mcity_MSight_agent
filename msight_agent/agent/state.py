@@ -1,24 +1,35 @@
 """Pydantic state machine over WORKFLOW_STATE in config.py: schemas, guards, persistence."""
 
 import ast
-import importlib
 import logging
-import re
 import time
 from dataclasses import dataclass
 from typing import ClassVar, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-import config.config as _cc
-
 from msight_agent.shared.paths import CONFIG_PATH
+
+
+def _config_value(name: str):
+    """A top-level literal in config.py, parsed rather than re-imported (a reload can serve stale bytecode)."""
+    for node in ast.parse(CONFIG_PATH.read_text()).body:
+        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+            return ast.literal_eval(node.value)
+    raise KeyError(f"{name} not found in config.py")
+
+
+def read_workflow_state() -> dict:
+    """WORKFLOW_STATE as config.py holds it now."""
+    return dict(_config_value("WORKFLOW_STATE"))
 
 
 def config_selected_dataset() -> str:
     """SELECTED_DATASET["name"] as currently written in config.py (what main.py will use)."""
-    m = re.search(r'SELECTED_DATASET\s*=\s*\{[^}]*?"name":\s*"([^"]*)"', CONFIG_PATH.read_text())
-    return m.group(1) if m else ""
+    try:
+        return str(_config_value("SELECTED_DATASET").get("name") or "")
+    except (KeyError, ValueError, SyntaxError):
+        return ""
 
 
 @dataclass(frozen=True)
@@ -425,8 +436,7 @@ class WorkflowState(BaseModel):
     @classmethod
     def load(cls) -> "WorkflowState":
         try:
-            importlib.reload(_cc)
-            state = cls.model_validate(cls._migrate(dict(_cc.WORKFLOW_STATE)))
+            state = cls.model_validate(cls._migrate(read_workflow_state()))
         except Exception as e:
             logging.warning(f"[STATE] Failed to load WorkflowState: {e} — using defaults")
             return cls()

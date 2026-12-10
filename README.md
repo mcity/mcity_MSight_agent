@@ -59,7 +59,7 @@ python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt --no-deps
 ```
 
-`requirements.txt` pins every package; `--no-deps` skips pip's resolver, which rejects one declared version range the pinned set works fine with.
+`requirements.txt` pins every package, so `--no-deps` skips pip's slow resolver; `pip check` passes on the pinned set.
 
 **2. MSight Vision**, cloned outside this repo
 
@@ -101,7 +101,7 @@ Start each in its own terminal from the repo root, MCP server first:
 ```bash
 .venv/bin/python3 -m msight_agent.mcp_server                                            # 8000
 .venv/bin/python3 -m uvicorn msight_agent.chat_server:app --port 8001                   # 8001
-.venv/bin/python3 -m uvicorn msight_agent.ingest_server:app --host 0.0.0.0 --port 8002  # 8002
+.venv/bin/python3 -m uvicorn msight_agent.ingest_server:app --host 127.0.0.1 --port 8002  # 8002
 .venv/bin/python3 -m msight_agent.client_chat --ui                                      # 5225
 .venv/bin/python3 -m msight_agent.msight_api                                            # 8003
 ```

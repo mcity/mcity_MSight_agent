@@ -120,7 +120,7 @@ class AgentTurn:
             request_id=self.request_id, iteration=iteration, provider=provider, model=model,
             tool_choice=tool_choice, active_tools=tools, messages=sent_messages,
             duration_ms=(time.perf_counter() - started) * 1000, user_message=self.message,
-            **result,
+            usage=self.llm.last_usage, **result,
         )
 
     async def _run_tools(self, assistant_message, iteration: int) -> tuple[Optional[str], bool]:

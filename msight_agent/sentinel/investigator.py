@@ -18,7 +18,7 @@ from msight_agent.sentinel.checks import check_report
 from msight_agent.sentinel.policy import ALLOWED_TOOLS, BUILTIN_TOOLS, MCP_SERVER_NAME, check_tool_call
 from msight_agent.sentinel.session import run_session
 from msight_agent.sentinel.watcher import Incident
-from msight_agent.shared.paths import NODE_LOG_DIR, REPO_ROOT
+from msight_agent.shared.paths import LOG_DIR, NODE_LOG_DIR, REPO_ROOT
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
 
@@ -74,6 +74,7 @@ anything. Recommend a fix; never claim to have applied one.
 - Nodes (video_source -> rfdetr_detector -> detection_viewer, plus any extras) run as
   Docker containers named msight-<node>, or as host processes with pidfiles/logs in
   {NODE_LOG_DIR}. They talk over Redis pub/sub topics.
+- Agent service logs (chat server, API), when they run in the background: {LOG_DIR / 'services'}
 - This agent's code: {REPO_ROOT}
   - msight_agent/msight/runtime/executors.py: how nodes are launched (docker run flags,
     restart policy, memory/GPU settings)
@@ -166,4 +167,4 @@ async def _investigate_once(incident: Incident, say: Callable[[str], None], mode
         _incident_prompt(incident), system_prompt=system_prompt(msight_path), policy=check_tool_call,
         tools=list(BUILTIN_TOOLS), allowed_tools=list(ALLOWED_TOOLS), output_schema=REPORT_SCHEMA,
         add_dirs=[str(msight_path)] if msight_path else [], say=say, progress=progress, model=model,
-        mcp_url=mcp_url, max_turns=max_turns, max_budget_usd=max_budget_usd)
+        mcp_url=mcp_url, max_turns=max_turns, max_budget_usd=max_budget_usd, client_name="sentinel-investigator")

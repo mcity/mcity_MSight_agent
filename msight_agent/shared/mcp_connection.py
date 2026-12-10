@@ -10,9 +10,8 @@ from contextlib import asynccontextmanager
 
 from fastmcp import Client
 from fastmcp.client.transports import SSETransport
-from fastmcp.exceptions import ClientError
+from fastmcp.exceptions import ClientError, ToolError
 
-from msight_agent.shared.host_utils import resolve_host
 
 _STARTUP_ATTEMPTS = 15
 _RECONNECT_ATTEMPTS = 3
@@ -30,11 +29,21 @@ class MCPCallInterrupted(Exception):
     """The connection dropped during a state-changing call: it may or may not have run."""
 
 
+async def _content(client, name: str, args: dict | None):
+    """The tool's content blocks; a tool's own error raises ClientError."""
+    try:
+        return (await client.call_tool(name, args or {})).content
+    except ToolError as e:
+        raise ClientError(str(e)) from e
+
+
 class MCPConnection:
     """A fastmcp Client that reconnects. Same call_tool() interface as Client."""
 
-    def __init__(self, log_handler=None):
+    def __init__(self, log_handler=None, client_name: str = ""):
         self._log_handler = log_handler
+        # Names the caller in the MCP server's action log.
+        self._headers = {"X-MSight-Client": client_name} if client_name else None
         self._client_cm = None
         self._client = None
         self._lock = asyncio.Lock()
@@ -42,7 +51,7 @@ class MCPConnection:
     async def connect(self, attempts: int) -> None:
         last_exc: Exception | None = None
         for attempt in range(1, attempts + 1):
-            client_cm = Client(SSETransport(url=f"http://{resolve_host()}:8000/sse"),
+            client_cm = Client(SSETransport(url="http://localhost:8000/sse", headers=self._headers),
                                log_handler=self._log_handler)
             try:
                 self._client = await client_cm.__aenter__()
@@ -91,21 +100,21 @@ class MCPConnection:
         try:
             if client is None:
                 raise ConnectionError("not connected")
-            return await client.call_tool(name, args or {})
+            return await _content(client, name, args)
         except ClientError:
             raise  # the tool itself reported an error; the connection is fine
         except Exception as e:
             logging.warning(f"[MCP] {name} failed on the transport ({type(e).__name__}: {e}); reconnecting")
             await self._reconnect(client)  # raises MCPUnavailable if the server is gone
             if read_only:
-                return await self._client.call_tool(name, args or {})
+                return await _content(self._client, name, args)
             raise MCPCallInterrupted(name) from e
 
 
 @asynccontextmanager
-async def mcp_session(log_handler=None):
+async def mcp_session(log_handler=None, client_name: str = ""):
     """Connect to mcp_server.py, retrying because it may not be listening yet at startup."""
-    connection = MCPConnection(log_handler)
+    connection = MCPConnection(log_handler, client_name)
     await connection.connect(_STARTUP_ATTEMPTS)
     try:
         yield connection

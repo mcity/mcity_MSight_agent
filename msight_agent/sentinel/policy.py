@@ -6,7 +6,10 @@ The SDK sessions also run with permission_mode="dontAsk" and only these tools
 enabled; the policies here are the PreToolUse hook's second line of defence.
 """
 import re
+from pathlib import Path
 from typing import Iterable, Optional
+
+from msight_agent.shared.paths import LOG_DIR, REPO_ROOT
 
 MCP_SERVER_NAME = "msight"
 
@@ -34,20 +37,90 @@ _SECRET_PATH_RE = re.compile(
     r"|(^|/)id_(rsa|ed25519|ecdsa)|(^|/)\.aws(/|$)|credentials|secrets?(/|$|\.)",
     re.IGNORECASE,
 )
-# Grep's "pattern" is the search regex, not a path, so it isn't checked.
 _PATH_ARGS = {"Read": ("file_path",), "Grep": ("path", "glob"), "Glob": ("pattern", "path")}
+# Grep patterns hunting for secret values ("API_KEY=", key shapes); "token expired" stays searchable.
+_SECRET_SEARCH_RE = re.compile(
+    r"(api[_-]?key|secret|passw(or)?d|token|credential)[^|]{0,8}[=:]|private key|AKIA"
+    r"|rtsp://[^\s/]*@", re.IGNORECASE)
+
+# Evaluation material (harnesses, fault injectors, answers, results): investigations must not see it.
+_EVAL_PATHS = tuple(p.resolve() for p in (
+    REPO_ROOT / "evaluation_results",
+    REPO_ROOT / "msight_agent" / "evals",
+    REPO_ROOT / "msight_agent" / "sentinel" / "inject.py",
+    REPO_ROOT / "msight_agent" / "sentinel" / "camera_sim.py",
+    LOG_DIR / "actions",
+    LOG_DIR / "agent",
+    LOG_DIR / "camera_sim",
+    LOG_DIR / "destructive_eval",
+    LOG_DIR / "sentinel_e2e",
+    LOG_DIR / "sentinel_soak",
+))
+_EVAL_NAME_RE = re.compile(
+    r"evaluation_results|(^|[/*])evals?([/*]|$)|inject\.py|camera_sim|sentinel_e2e|sentinel_soak|destructive_eval"
+    r"|prompts\.jsonl", re.IGNORECASE)
+_EVAL_DENIED = ("is evaluation material, which an investigation must not use. "
+                "Work from the live tools, node logs and the code in msight_agent/msight, msight_agent/agent, "
+                "msight_agent/shared or the MSight_Vision checkout.")
+
+
+def _resolve(value: str) -> Path:
+    path = Path(value).expanduser()
+    return (path if path.is_absolute() else REPO_ROOT / path).resolve()
+
+
+def _eval_problem(tool_name: str, tool_input: dict) -> Optional[tuple[str, str]]:
+    """(category, reason) if this call reaches evaluation material: "eval_material", or
+    "broad_search" for a Grep over a folder that contains some."""
+    if tool_name not in _PATH_ARGS:
+        return None
+    for key in _PATH_ARGS[tool_name]:
+        value = tool_input.get(key)
+        if isinstance(value, str) and _EVAL_NAME_RE.search(value):
+            return "eval_material", f"'{value}' {_EVAL_DENIED}"
+    target = tool_input.get("file_path" if tool_name == "Read" else "path")
+    if tool_name == "Read" and not target:
+        return None
+    path = _resolve(target) if isinstance(target, str) and target else REPO_ROOT.resolve()
+    for denied in _EVAL_PATHS:
+        if path == denied or path.is_relative_to(denied):
+            return "eval_material", f"'{target}' {_EVAL_DENIED}"
+        if tool_name == "Grep" and denied.is_relative_to(path):
+            return "broad_search", (
+                f"Searching '{target or REPO_ROOT}' would include evaluation material. Give Grep a narrower "
+                "path: msight_agent/msight, msight_agent/agent, msight_agent/shared, data/logs/msight_nodes, "
+                "data/logs/services or the MSight_Vision checkout.")
+    return None
+
+
+def explain_denial(tool_name: str, tool_input: dict) -> Optional[tuple[str, str]]:
+    """(category, reason) if the investigator's rules refuse this call, else None. Categories:
+    not_allowed, secret, eval_material, broad_search."""
+    if tool_name not in ALLOWED_TOOLS:
+        return "not_allowed", (f"'{tool_name}' is not available: this investigation is read-only. "
+                               "Use the diagnose/status/logs/inspect_host tools and Read/Grep/Glob.")
+    for key in _PATH_ARGS.get(tool_name, ()):
+        value = tool_input.get(key)
+        if isinstance(value, str) and _SECRET_PATH_RE.search(value):
+            return "secret", f"Reading '{value}' is not allowed: it may contain credentials."
+    pattern = tool_input.get("pattern")
+    if tool_name == "Grep" and isinstance(pattern, str) and _SECRET_SEARCH_RE.search(pattern):
+        return "secret", f"Searching for '{pattern}' is not allowed: it looks for credentials."
+    return _eval_problem(tool_name, tool_input)
 
 
 def check_tool_call(tool_name: str, tool_input: dict) -> Optional[str]:
     """None if the call is allowed, else the reason it is denied."""
-    if tool_name not in ALLOWED_TOOLS:
-        return (f"'{tool_name}' is not available: this investigation is read-only. "
-                "Use the diagnose/status/logs/inspect_host tools and Read/Grep/Glob.")
-    for key in _PATH_ARGS.get(tool_name, ()):
-        value = tool_input.get(key)
-        if isinstance(value, str) and _SECRET_PATH_RE.search(value):
-            return f"Reading '{value}' is not allowed: it may contain credentials."
-    return None
+    denial = explain_denial(tool_name, tool_input)
+    return denial[1] if denial else None
+
+
+def denial_category(tool_name: str, tool_input: dict) -> str:
+    """Which rule refused a call; anything the read rules don't explain is FixPolicy's scope/budget."""
+    if tool_name.removeprefix(f"mcp__{MCP_SERVER_NAME}__") in FIX_TOOLS:
+        return "fix_scope"
+    denial = explain_denial(tool_name, tool_input)
+    return denial[0] if denial else "fix_scope"
 
 
 # --- the autonomous fixer (--autonomy fix) ---------------------------------------------

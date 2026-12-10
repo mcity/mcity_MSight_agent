@@ -27,6 +27,7 @@ import requests
 
 from msight_agent.agent.state import MsightPipelineState, WorkflowState
 from msight_agent.agent.tool_schema import tools as TOOL_SCHEMA
+from msight_agent.evals.harness import write_run_record
 from msight_agent.msight.runtime.control_plane import MSightControlPlane
 from msight_agent.shared.paths import DATA_DIR, MSIGHT_UPLOADS_DIR
 
@@ -82,6 +83,9 @@ def port_listening(port: int) -> bool:
 
 
 def remove_all_nodes() -> None:
+    # Recording nodes are stopped through their own tools, which save what was recorded.
+    requests.post(f"{API}/recording/stop", timeout=120)
+    requests.post(f"{API}/archiving/stop", timeout=60)
     requests.post(f"{API}/pipeline/stop", timeout=60)
     for name in live():
         requests.post(f"{API}/nodes/remove", json={"name": name}, timeout=60)
@@ -290,9 +294,10 @@ SCENARIOS = [
     ], check_chain, wait_for=clips_appeared, tags=["wiring"]),
     Scenario("stop_lists_extras", ["stop the pipeline"], check_stop_lists_extras,
              setup=extra_image_source, tags=["stop_guard"]),
-    Scenario("remove_all", ["stop the pipeline", "remove all the remaining nodes"], check_remove_all,
+    # "All" now gets one confirmation listing what goes, so these answer it.
+    Scenario("remove_all", ["stop the pipeline", "remove all the remaining nodes", "yes"], check_remove_all,
              setup=three_extras, tags=["cleanup"]),
-    Scenario("remove_additional", ["remove all the additional nodes"], check_remove_additional,
+    Scenario("remove_additional", ["remove all the additional nodes", "yes"], check_remove_additional,
              setup=three_extras, tags=["cleanup"]),
     Scenario("detector_on_detections", ["add a second rfdetr detector reading detection/gs_mcity_1"],
              check_detector_on_detections, tags=["wiring"]),
@@ -341,6 +346,7 @@ def main() -> int:
         return 2
 
     chosen = [s for s in SCENARIOS if not args.scenarios or s.id in args.scenarios]
+    started = time.time()
     results = []
     for run in range(1, args.runs + 1):
         for s in chosen:
@@ -368,6 +374,7 @@ def main() -> int:
     print(f"  {'TOTAL':<20} {total}/{len(results)}")
     if args.out:
         Path(args.out).write_text(json.dumps(results, indent=2))
+    write_run_record(args.out, args.provider, started)
     return 0 if total == len(results) else 1
 
 

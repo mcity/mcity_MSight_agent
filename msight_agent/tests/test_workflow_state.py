@@ -267,3 +267,17 @@ def test_auto_labeling_tools_run_done_export_failed_offers_retry_not_import():
         auto_labeling_complete=True, labels_imported=False,
     )
     assert state.valid_tool_names() == ALWAYS | {"export_to_cvat", "set_labeling_backend", "run_auto_labeling"}
+
+
+def test_load_sees_a_rewrite_within_the_same_second(tmp_path, monkeypatch):
+    """Two same-size writes in one second: a module reload would serve the cached first one."""
+    import os
+    from msight_agent.agent import state as state_mod
+    cfg = tmp_path / "config.py"
+    monkeypatch.setattr(state_mod, "CONFIG_PATH", cfg)
+    cfg.write_text("WORKFLOW_STATE = {}\n")
+    state_mod.WorkflowState(workflow_name="msight_pipeline", turns_since_reset=0).save()
+    first = os.stat(cfg).st_mtime
+    state_mod.WorkflowState(workflow_name="msight_pipeline", turns_since_reset=1).save()
+    os.utime(cfg, (first, first))   # same second, same size: what defeated the bytecode check
+    assert state_mod.WorkflowState.load().turns_since_reset == 1

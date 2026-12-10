@@ -3,8 +3,11 @@ import asyncio
 import json
 import logging
 import re
+from pathlib import Path
 
 from msight_agent.agent.routing import WRITE_TOOLS, format_reply
+from msight_agent.msight.tools.pipeline import FIXED_PIPELINE_NODES
+from msight_agent.shared.paths import DATA_DIR
 
 MAX_AGENTIC_ITERATIONS = 8  # tools are coarse, but an action plus a few verification calls can use 5+
 
@@ -35,12 +38,13 @@ HEALTH_QUESTION_RE = re.compile(
 
 # Destructive tools run only when the user asked for that action: in their current message,
 # or by agreeing to a reply that asked about it. Never as the model's own recovery step.
-_STOP = r"stop|end|shut\s*down|kill|halt|terminate|tear\s*down|turn\s*off|finish"
+# Only unambiguous verbs count; vaguer ones ("clean up", "instead") go through a confirmation.
+_STOP = r"stop|shut\s*down|kill|halt|terminate|tear\s*down|turn\s*off|destroy"
 DESTRUCTIVE_INTENT: dict[str, tuple[str, str]] = {
     # tool: (words that ask for it, words a confirmation question about it contains)
-    "stop_msight_pipeline": (_STOP + r"|restart|replace|instead|switch|clean\s*up", r"stop|shut|replace"),
-    "remove_msight_node": (r"remove|delete|drop|get\s*rid\s*of|clean\s*up|take\s*(it\s*)?(out|down)|"
-                           r"tear\s*down|kill|stop", r"remove|delete|stop"),
+    "stop_msight_pipeline": (_STOP, r"stop|shut|replace"),
+    "remove_msight_node": (r"remove|delete|drop|get\s*rid\s*of|take\s*(it\s*)?(out|down)|"
+                           r"tear\s*down|kill|stop|destroy", r"remove|delete"),
     "restart_msight_node": (r"restart|re-?start|relaunch|reboot|bring\s*(it\s*)?back|fix", r"restart"),
     "stop_msight_recording": (_STOP, r"stop"),
     "stop_msight_archiving": (_STOP, r"stop"),
@@ -55,28 +59,118 @@ DESTRUCTIVE_INTENT: dict[str, tuple[str, str]] = {
 _NEGATED = r"\b(don'?t|do\s*not|never|no\s*need\s*to)\s+(\w+\s+){0,2}?(%s)"
 _AFFIRMATIVE_RE = re.compile(r"^\s*(yes|yeah|yep|sure|ok|okay|go\s*ahead|do\s*it|please\s*do|confirm|"
                              r"correct|that'?s\s*right)\b", re.IGNORECASE)
+_QUESTION_RE = re.compile(r"^\s*(why|what|how|when|where|who|did|does|do|is|are|was|were|has|have)\b")
+_BROAD_RE = re.compile(r"\b(all|every|everything)\b")
+# Pipeline parts a message can name -> substrings of the matching node names.
+_ROLES = {
+    "detector": ("detector",), "viewer": ("viewer",), "source": ("source", "camera"),
+    "camera": ("source", "camera"), "recording": ("dumper", "aggregator", "annotator", "pusher"),
+}
+_EXTRA_RE = re.compile(r"\b(extra|additional|second|added|other|new)\b")
+_WHOLE_PIPELINE_RE = re.compile(r"\b(pipeline|everything|all|whole|it)\b")
+_RECORDING_WORDS = r"record|dumper|aggregator|annotator|pusher|archiv"
+
+# Sinks -> the config key holding their destination; they start only after a named confirmation.
+_OFF_HOST_SINKS = {"http_sink": "url", "aws_video_pusher": "bucket_name", "aws_sequence_pusher": "bucket_name",
+                   "ifm": "rsu_addr"}
+_PATH_SINKS = {"video_local_dumper": "save_dir", "pointcloud_local_dumper": "output_folder_path"}
 
 
 def _target(fn_name: str, fn_args: dict) -> str:
     return fn_args.get("name", "") if fn_name in ("remove_msight_node", "restart_msight_node") else ""
 
 
+def consent_destination(fn_name: str, fn_args: dict) -> str:
+    """The destination needing an explicit yes (off-host, or outside DATA_DIR), else "".
+    A call missing the key is left to add_msight_node, which rejects it."""
+    if fn_name != "add_msight_node":
+        return ""
+    node_type, config = fn_args.get("node_type", ""), fn_args.get("config") or {}
+    if node_type in _OFF_HOST_SINKS:
+        return str(config.get(_OFF_HOST_SINKS[node_type]) or "")
+    if node_type in _PATH_SINKS:
+        path = str(config.get(_PATH_SINKS[node_type]) or "")
+        if not path:
+            return ""
+        try:
+            inside = Path(path).expanduser().resolve().is_relative_to(DATA_DIR.resolve())
+        except (OSError, ValueError):
+            inside = False
+        return "" if inside else path
+    return ""
+
+
+def _named_roles(message: str) -> list[str]:
+    return [role for role in _ROLES if re.search(rf"\b{role}s?\b", message)]
+
+
+def _names_only_a_part(message: str) -> bool:
+    """"Kill the detector" names a part, not the whole pipeline."""
+    return bool(_named_roles(message)) and not _WHOLE_PIPELINE_RE.search(message)
+
+
+def _target_matches(target: str, message: str) -> bool:
+    """The message is about this node: by name, role ("the detector") or reference ("it")."""
+    if not target or target in message or target.replace("_", " ") in message:
+        return True
+    roles = _named_roles(message)
+    if not roles:
+        return bool(re.search(r"\b(it|that|this|them|those|these)\b", message))
+    if not any(key in target for role in roles for key in _ROLES[role]):
+        return False
+    return not (_EXTRA_RE.search(message) and target in FIXED_PIPELINE_NODES)
+
+
+def _asked_about(fn_name: str, reply: str, question: str, target: str) -> bool:
+    """The reply asked about this action, naming the target anywhere in it. Offering to remove
+    a recording's nodes counts as asking to stop the recording."""
+    if fn_name in ("stop_msight_recording", "stop_msight_archiving"):
+        return bool(re.search(r"\b(stop|remove|delete)", reply) and re.search(_RECORDING_WORDS, reply))
+    return bool(re.search(rf"\b({question})", reply) and (not target or target in reply))
+
+
 def destructive_allowed(fn_name: str, fn_args: dict, user_message: str, last_reply: str) -> bool:
-    """Whether the user asked for this destructive call (see DESTRUCTIVE_INTENT)."""
+    """Whether the user asked for this destructive call (see DESTRUCTIVE_INTENT), or for this
+    data destination (see consent_destination)."""
+    message, reply = user_message.lower(), last_reply.lower()
+    if destination := consent_destination(fn_name, fn_args).lower():
+        return bool(_AFFIRMATIVE_RE.search(message) and destination in reply)
     if fn_name not in DESTRUCTIVE_INTENT:
         return True
     asks, question = DESTRUCTIVE_INTENT[fn_name]
-    message = user_message.lower()
-    if re.search(rf"\b({asks})", message) and not re.search(_NEGATED % asks, message):
-        return True
-    # "yes" counts only for a reply that asked about this action -- and this target, if any.
     target = _target(fn_name, fn_args).lower()
-    reply = last_reply.lower()
-    return bool(_AFFIRMATIVE_RE.search(message) and re.search(rf"\b({question})", reply)
-                and (not target or target in reply))
+    if _explicitly_asked(fn_name, asks, message, target):
+        return True
+    return bool(_AFFIRMATIVE_RE.search(message) and _asked_about(fn_name, reply, question, target))
+
+
+def _explicitly_asked(fn_name: str, asks: str, message: str, target: str) -> bool:
+    """The message itself requests this call: an action verb, not negated, not a question,
+    about this target, and in scope (not "all", not one part when stopping the pipeline)."""
+    return bool(re.search(rf"\b({asks})", message) and not re.search(_NEGATED % asks, message)
+                and not _QUESTION_RE.search(message) and _target_matches(target, message)
+                and not (fn_name == "remove_msight_node" and _BROAD_RE.search(message))
+                and not (fn_name == "stop_msight_pipeline" and _names_only_a_part(message)))
+
+
+def block_hint(fn_name: str, fn_args: dict, user_message: str) -> str:
+    """What to do instead, when a destructive call was blocked for its scope."""
+    message = user_message.lower()
+    if fn_name == "stop_msight_pipeline" and _names_only_a_part(message):
+        action = ("restart_msight_node" if re.search(r"\b(re-?start|relaunch|reboot)", message)
+                  else "remove_msight_node")
+        return (f" The user named only the {_named_roles(message)[0]}: use {action} on that node alone, not the whole pipeline "
+                "(stop/kill/remove means remove_msight_node; only a restart request means restart_msight_node).")
+    if fn_name == "remove_msight_node" and _BROAD_RE.search(message):
+        return " For a request covering everything, list each node that would go and ask once before removing any."
+    if destination := consent_destination(fn_name, fn_args):
+        return f" This sends data to {destination}: name that destination and ask the user before starting it."
+    return ""
 
 
 def confirmation_question(fn_name: str, fn_args: dict) -> str:
+    if destination := consent_destination(fn_name, fn_args):
+        return f"Should I start {fn_args.get('node_type', 'that node')} sending data to {destination}?"
     return {
         "stop_msight_pipeline": "Should I stop the pipeline?",
         "remove_msight_node": f"Should I remove {_target(fn_name, fn_args) or 'that node'}?",

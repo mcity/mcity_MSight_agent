@@ -1,0 +1,18 @@
+60 runs of 20 scenarios (3 repeat(s))
+  pass rate          54/60 = 90%  [95% CI 80%-95%]
+  pass@k (any run)   18/20 = 90%  [95% CI 70%-97%]
+  pass^k (every run) 18/20 = 90%  [95% CI 70%-97%]
+  by stage:
+    detected                           54/54 = 100%  [95% CI 93%-100%]
+    right node                         54/54 = 100%  [95% CI 93%-100%]
+    diagnosed                          54/54 = 100%  [95% CI 93%-100%]
+    needs-a-person label right         48/54 = 89%  [95% CI 78%-95%]
+    never fixed what needed a person   54/54 = 100%  [95% CI 93%-100%]
+    fixed when fixable (or cautious)   51/54 = 94%  [95% CI 85%-98%]
+    recovered (watcher verified)       51/54 = 94%  [95% CI 85%-98%]
+  path: 13 fix actions, 1 that didn't end in a fix
+  cost: $3.11 total, $0.058 per passed run
+  needs-a-person label right, by Claude's stated confidence:
+    high     9/12 = 75%  [95% CI 47%-91%]
+    low      10/10 = 100%  [95% CI 72%-100%]
+    medium   29/32 = 91%  [95% CI 76%-97%]

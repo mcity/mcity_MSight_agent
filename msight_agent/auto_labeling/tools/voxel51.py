@@ -1,17 +1,21 @@
 """MCP tool: open a Voxel51 (FiftyOne App) session on a dataset, on port 5151."""
 import asyncio
-import importlib
 import logging
+import os
+import signal
 import subprocess
 import sys
+from pathlib import Path
 
-import config.config as _cc
 import fiftyone as fo
 import fiftyone.core.odm as _foodm
 
+from msight_agent.agent.state import read_workflow_state
 from msight_agent.shared.host_utils import resolve_host
 from msight_agent.shared.mcp import mcp
 from msight_agent.shared.paths import ENGINE_DIR, LOG_DIR, SESSION_V51_PATH
+
+SESSION_PID_PATH = LOG_DIR / "session_v51.pid"
 
 
 def _load(name: str) -> fo.Dataset:
@@ -19,10 +23,25 @@ def _load(name: str) -> fo.Dataset:
     return fo.load_dataset(name)
 
 
+def _stop_own_session() -> None:
+    """Stop the session this server started last (the app has one fixed port), and only that
+    one: the pidfile's process must still be our session script."""
+    try:
+        pid = int(SESSION_PID_PATH.read_text())
+        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except (OSError, ValueError):
+        return
+    if SESSION_V51_PATH.name.encode() in cmdline:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+    SESSION_PID_PATH.unlink(missing_ok=True)
+
+
 def _read_config_state() -> dict:
     try:
-        importlib.reload(_cc)
-        return dict(_cc.WORKFLOW_STATE)
+        return read_workflow_state()
     except Exception as e:
         logging.warning(f"[V51] Error reading WORKFLOW_STATE: {e}")
         return {}
@@ -54,12 +73,7 @@ async def launch_voxel51_session(dataset_name: str = "") -> str:
         return f"Dataset '{target_dataset}' could not be loaded after 10 seconds. Please try again."
 
     try:
-        # Fixed port: kill any existing session so the new one can bind it.
-        subprocess.run(
-            ["pkill", "-f", "session_v51.py"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        _stop_own_session()
         await asyncio.sleep(1)
 
         LOG_DIR.mkdir(parents=True, exist_ok=True)
@@ -70,6 +84,7 @@ async def launch_voxel51_session(dataset_name: str = "") -> str:
                 stderr=log_file,
                 cwd=str(ENGINE_DIR),
             )
+        SESSION_PID_PATH.write_text(str(proc.pid))
         logging.warning(f"[V51] Launched PID={proc.pid} for dataset '{target_dataset}'")
         host = resolve_host()
         return (

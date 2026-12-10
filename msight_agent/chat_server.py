@@ -20,6 +20,7 @@ from msight_agent.agent.state import WorkflowState
 from msight_agent.agent.state_hints import build_state_hint
 from msight_agent.agent.tool_schema import tools
 from msight_agent.msight import routes as msight_routes
+from msight_agent.shared.host_utils import BIND_HOST
 from msight_agent.shared.mcp_connection import mcp_session
 from msight_agent.shared.progress_relay import get_active_progress_cb
 
@@ -49,7 +50,7 @@ async def _lifespan(app: FastAPI):
     except Exception as e:
         logging.warning(f"[STARTUP] Could not reset WORKFLOW_STATE: {e}")
     app.state.llm_clients = {}
-    async with mcp_session(log_handler=_mcp_log_handler) as client:
+    async with mcp_session(log_handler=_mcp_log_handler, client_name="chat_server") as client:
         app.state.mcp_client = client
         yield
 
@@ -185,4 +186,4 @@ async def chat_stream(request: Request):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8001)
+    uvicorn.run(app, host=BIND_HOST, port=8001)

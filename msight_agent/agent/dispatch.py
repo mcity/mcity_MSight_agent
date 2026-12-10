@@ -3,7 +3,7 @@ import logging
 
 from fastmcp import Client
 
-from msight_agent.agent.guards import confirmation_question, destructive_allowed
+from msight_agent.agent.guards import block_hint, confirmation_question, destructive_allowed
 from msight_agent.agent.routing import (
     Sentinels, HardStop, Injection, FallThrough, ToolRouting, WRITE_TOOLS,
     error_text, format_reply, tool_status, unwrap_tool_output, TOOL_STATUS_MESSAGES,
@@ -206,7 +206,7 @@ class ChatPipeline(AutoLabelingHandlers, MsightPipelineHandlers):
                 f"{fn_name} was blocked: the user's current message doesn't ask for it, and destructive "
                 f"actions are never a way to recover from another tool's error. Do NOT call it again this "
                 f"turn. If it would help, ask the user to confirm first, naming exactly what happens -- "
-                f"e.g. \"{question}\" -- and only call it after they agree."
+                f"e.g. \"{question}\" -- and only call it after they agree." + block_hint(fn_name, fn_args, current)
             )]
             messages.append({"role": "tool", "tool_call_id": call.id, "name": fn_name, "content": result})
             return result, routings, False
@@ -383,14 +383,15 @@ class ChatPipeline(AutoLabelingHandlers, MsightPipelineHandlers):
 
             logging.warning(f"[PIPELINE] switch_workflow full-reset: '{workflow_name}'")
 
+        calibration_note = ""
         if workflow_name:
             self.state = self.state.reset_for_workflow(workflow_name)
-            self._maybe_reset_msight_calibration(workflow_name)
+            calibration_note = self._maybe_reset_msight_calibration(workflow_name)
         else:
             # Keeps the conversation's history budget, like reset_for_workflow.
             self.state = WorkflowState(turns_since_reset=self.state.turns_since_reset)
             self.state.save()
-        result = unwrap_tool_output(await mcp_client.call_tool(fn_name, fn_args))
+        result = unwrap_tool_output(await mcp_client.call_tool(fn_name, fn_args)) + calibration_note
         return result, [await self._post_workflow_select_routing(workflow_name)]
 
     async def _post_workflow_select_routing(self, workflow_name: str) -> ToolRouting:

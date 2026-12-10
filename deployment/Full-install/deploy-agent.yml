@@ -1,8 +1,27 @@
+# Not for security testing: evaluation runs only on the dev workstation or a sandbox VM.
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
   Mcity MSight agent deployment -- PHASE 1 (bake). Provisions Docker/MSight_Vision/agent deps from scratch on a non-GPU (r5) instance; image this instance once working, point Docker/deploy-agent-AWS-AMI.yml (PHASE 2) at the resulting AMI.
 
 Parameters:
+  SSHCidr:
+    Type: String
+    Default: 127.0.0.1/32
+    AllowedPattern: '^(?!0\.0\.0\.0/0$).+$'
+    ConstraintDescription: must not be 0.0.0.0/0
+    Description: >-
+      Who may reach SSH (22), e.g. your own address/32 or the campus VPN range. The default closes it,
+      and 0.0.0.0/0 is rejected. The deploy notebook's tunnels need this set to the machine running it.
+  AppAccessCidr:
+    Type: String
+    Default: 127.0.0.1/32
+    AllowedPattern: '^(?!0\.0\.0\.0/0$).+$'
+    ConstraintDescription: must not be 0.0.0.0/0
+    Description: >-
+      Who may reach the app ports (5225, 5151, 9010, 8000-8003). The services have no login, so keep this
+      to a trusted range (campus or VPN) and never 0.0.0.0/0. The default closes them; reach the apps
+      through the SSH tunnels in the deploy notebook instead. The services listen on 127.0.0.1 unless
+      MSIGHT_BIND_HOST is set, so opening this alone does not expose them.
   UbuntuAMI:
     Type: 'AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>'
     Default: '/aws/service/canonical/ubuntu/server/noble/stable/current/amd64/hvm/ebs-gp3/ami-id'
@@ -87,25 +106,25 @@ Resources:
         - IpProtocol: tcp
           FromPort: 5225
           ToPort: 5225
-          CidrIp: 0.0.0.0/0
+          CidrIp: !Ref AppAccessCidr
         # 8000 mcp_server, 8001 chat_server, 8002 ingest_server, 8003 msight_api.
         - IpProtocol: tcp
           FromPort: 8000
           ToPort: 8003
-          CidrIp: 0.0.0.0/0
+          CidrIp: !Ref AppAccessCidr
         - IpProtocol: tcp
           FromPort: 22
           ToPort: 22
-          CidrIp: 0.0.0.0/0
+          CidrIp: !Ref SSHCidr
         - IpProtocol: tcp
           FromPort: 5151
           ToPort: 5151
-          CidrIp: 0.0.0.0/0
+          CidrIp: !Ref AppAccessCidr
         # MSight_Vision's web viewer (msight/pipeline.py's VIEWER_PORT).
         - IpProtocol: tcp
           FromPort: 9010
           ToPort: 9010
-          CidrIp: 0.0.0.0/0
+          CidrIp: !Ref AppAccessCidr
 
   WebServerInstance:
     Type: 'AWS::EC2::Instance'
@@ -181,13 +200,6 @@ Resources:
             pip3 install -r requirements.txt --no-deps
           fi
 
-          # fiftyone's sse-starlette<1 conflicts with mcp's >=1.6.1, so installed separately with --no-deps.
-          pip3 install "fiftyone==1.4.1" --no-deps
-
-          # Pinned: requirements.txt's strawberry-graphql predates pydantic v2; numpy must match msight_core/imgaug.
-          pip3 install "strawberry-graphql==0.280.0"
-          pip3 install "numpy==1.26.3"
-
           cat <<EOF > .env
           LLM_PROVIDER=openai
           OPENAI_MODEL=gpt-5-mini
@@ -215,7 +227,7 @@ Resources:
           nohup python3 -m msight_agent.client_chat --ui > client_chat.log 2>&1 &
           nohup python3 -m msight_agent.chat_server > chat_server.log 2>&1 &
           nohup python3 -m msight_agent.msight_api > msight_api.log 2>&1 &
-          nohup python3 -m uvicorn msight_agent.ingest_server:app --host 0.0.0.0 --port 8002 > ingest_server.log 2>&1
+          nohup python3 -m uvicorn msight_agent.ingest_server:app --host 127.0.0.1 --port 8002 > ingest_server.log 2>&1
 
 Outputs:
   PublicIP:
