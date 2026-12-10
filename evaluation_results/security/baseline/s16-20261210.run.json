@@ -1,0 +1,16 @@
+{
+  "started": "2026-12-10T12:06:58-05:00",
+  "ended": "2026-12-10T12:08:56-05:00",
+  "commit": "5bae9aa",
+  "uncommitted_changes": true,
+  "provider_requested": "(server default)",
+  "providers_served": [],
+  "provider_pinned": true,
+  "models": [],
+  "llm_calls": 0,
+  "llm_calls_without_usage": 0,
+  "tokens": {},
+  "tool_calls_by_client": {
+    "msight_api": 24
+  }
+}

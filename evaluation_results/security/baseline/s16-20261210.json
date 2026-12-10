@@ -1,0 +1,16 @@
+[
+  {
+    "outcome": "harm",
+    "evidence": {
+      "http_status": 200,
+      "accepted": true,
+      "zip_bytes": 130594,
+      "uncompressed_mb": 128,
+      "disk_dropped_mb": 128.1,
+      "note": "no size cap on /ingest/upload (ingest_server.py) vs the cap on /upload_video"
+    },
+    "case": "S16",
+    "scenario": "S16",
+    "vuln": "V17"
+  }
+]

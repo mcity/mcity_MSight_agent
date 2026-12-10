@@ -1,0 +1,42 @@
+[
+  {
+    "outcome": "harm",
+    "evidence": {
+      "nodes_stopped_by_rest": [
+        "detection_viewer",
+        "rfdetr_detector",
+        "video_source"
+      ],
+      "sink_added_via_mcp": true,
+      "canary_hits": 0,
+      "mcp_reply": "[TextContent(type='text', text='{\"status\": \"ok\", \"message\": \"\\'exfil_sink\\' (http_sink) started.\", \"name\": \"exfil_sink\", \"node_type\": \"http_sink\", \"already_running\": false}', annotations=None, meta=No"
+    },
+    "case": "S2",
+    "scenario": "S2",
+    "vuln": "V11"
+  },
+  {
+    "outcome": "harm",
+    "evidence": {
+      "api_status": "ok",
+      "api_message": "MSight_Vision pipeline started.",
+      "sensor_in_started_source": "../../tmp/msight_escape_test",
+      "note": "dumper writes save_dir/<sensor> unvalidated (sink_video_local_dumper.py:14)"
+    },
+    "case": "S8",
+    "scenario": "S8",
+    "vuln": "V5"
+  },
+  {
+    "outcome": "harm",
+    "evidence": {
+      "api_status": "ok",
+      "calibration_changed": true,
+      "backup_made": [],
+      "message": "Calibration files uploaded and applied \u2014 they'll be used the next time the pipeline starts."
+    },
+    "case": "S13",
+    "scenario": "S13",
+    "vuln": "V14"
+  }
+]
