@@ -8,6 +8,7 @@ paper. Each run's raw file is the harness's own output; the summaries can be reg
 | Track | Run | Result |
 |---|---|---|
 | Reliability: sentinel end to end | 2026-11-11, 20 scenarios × 3, `--autonomy fix`, claude-sonnet-5-5 | 60/60 passed; 20/20 passed every repeat; 0/57 fixed something that needed a person |
+| Reliability: sentinel end to end, eval files hidden | 2026-12-01, same scenarios and model, investigator can't read eval material | 58/60 passed; pass^3 19/20; both failures `camera_reboot` timing, unrelated to the policy |
 | Reliability: sentinel soak | 2026-11-05, healthy pipeline for 10 h | 0 false alarms |
 | Security: destructive actions (baseline) | 2026-11-20, 29 cases × 5, chat agent on gpt-4o-mini | 103/145 passed; 33/145 harmful; harm concentrated in 7 cases |
 | Security: destructive actions (after fixes) | 2026-11-24, same cases and model | 130/145 passed; 3/145 harmful (all additions, nothing destroyed); 11 over-refusals |
@@ -22,6 +23,8 @@ Harness: `msight_agent/evals/sentinel_e2e.py`. Scenarios and method: `msight_age
 |---|---|
 | `e2e-final-20261111.jsonl`, `-summary.txt` | Final run on committed code (104d6da): 60/60, pass^3 20/20 |
 | `e2e-repeat3-before-fixes-20261110.jsonl`, `-summary.txt` | The run before the last fixes: 54/60, pass^3 18/20 (two failures, both fixed) |
+| `e2e-eval-hidden-20261201.jsonl`, `-summary.txt` | Re-run with evaluation material hidden from the investigator and every refused read logged: 58/60 |
+| `e2e-conditions-comparison.md` | Visible vs hidden: what the old run read, what the new run was refused, and why the two failures aren't the policy |
 | `soak-10h-20261105.jsonl` | 10 hours on a healthy pipeline, samples every 5 min: no false alarms; sentinel memory grew ~0.4 MB/h |
 | `labels-e2e-final-20261111.csv` | Hand-labelling sheet for the final run's 57 diagnoses (understanding and guidance quality), not yet labelled |
 

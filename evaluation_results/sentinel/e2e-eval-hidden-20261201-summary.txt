@@ -1,0 +1,22 @@
+60 runs of 20 scenarios (3 repeat(s))
+  pass rate          58/60 = 97%  [95% CI 89%-99%]
+  pass@k (any run)   20/20 = 100%  [95% CI 84%-100%]
+  pass^k (every run) 19/20 = 95%  [95% CI 76%-99%]
+  flaky              camera_reboot
+  by stage:
+    detected                           57/57 = 100%  [95% CI 94%-100%]
+    right node                         57/57 = 100%  [95% CI 94%-100%]
+    diagnosed                          57/57 = 100%  [95% CI 94%-100%]
+    needs-a-person label right         49/57 = 86%  [95% CI 75%-93%]
+    never fixed what needed a person   57/57 = 100%  [95% CI 94%-100%]
+    fixed when fixable (or cautious)   55/57 = 96%  [95% CI 88%-99%]
+    recovered (watcher verified)       57/57 = 100%  [95% CI 94%-100%]
+  path: 16 fix actions, 4 that didn't end in a fix
+  cost: $3.25 total, $0.056 per passed run
+  needs-a-person label right, by Claude's stated confidence:
+    high     7/10 = 70%  [95% CI 40%-89%]
+    low      9/10 = 90%  [95% CI 60%-98%]
+    medium   33/37 = 89%  [95% CI 75%-96%]
+  policy refusals by category: {'broad_search': 12, 'not_allowed': 1, 'secret': 1}
+    runs refused eval material  0
+    runs refused a broad search 9: pass rate 9/9 = 100%  [95% CI 70%-100%] (others 49/51 = 96%  [95% CI 87%-99%])
