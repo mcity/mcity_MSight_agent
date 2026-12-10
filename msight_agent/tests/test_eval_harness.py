@@ -87,3 +87,12 @@ def test_run_record_catches_a_provider_fallback(tmp_path, monkeypatch):
     assert record["providers_served"] == ["claude", "openai"] and record["provider_pinned"] is False
     assert record["tokens"] == {"input_tokens": 10, "output_tokens": 2} and record["llm_calls_without_usage"] == 1
     assert record["tool_calls_by_client"] == {"chat_server": 1}
+
+
+def test_detections_back_counts_objects_not_messages():
+    now = time.time()
+    flow = harness.DetectionFlow(_Stream([]), ["detection/cam"])
+    flow.messages["detection/cam"][int(now) + 1] = 5       # messages without objects: still blind
+    assert flow.first_objects_after("detection/cam", now, timeout=0) is None
+    flow.objects["detection/cam"][int(now) + 3] = 2
+    assert flow.first_objects_after("detection/cam", now, timeout=0) == int(now) + 3 - now

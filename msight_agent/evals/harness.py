@@ -183,6 +183,18 @@ class DetectionFlow:
         return {"messages": sum(self.messages[topic].get(s, 0) for s in seconds),
                 "objects": sum(self.objects[topic].get(s, 0) for s in seconds)}
 
+    def first_objects_after(self, topic: str, after: float, timeout: float) -> Optional[float]:
+        """Seconds from `after` until a message on `topic` carried objects, waiting up to
+        `timeout`; None if none did."""
+        deadline = time.time() + timeout
+        while True:
+            seconds = sorted(s for s, n in list(self.objects[topic].items()) if s >= int(after) and n)
+            if seconds:
+                return max(0.0, seconds[0] - after)
+            if time.time() >= deadline:
+                return None
+            time.sleep(1)
+
     def closed_while_blind(self, since: float, window_s: float = 10) -> list[dict]:
         """Incidents the sentinel resolved after `since` while, in the `window_s` seconds
         before closing, messages flowed on a detection topic but carried no objects."""

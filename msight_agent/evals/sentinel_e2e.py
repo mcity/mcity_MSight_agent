@@ -9,6 +9,7 @@ Per scenario: restore a clean baseline, inject, then measure from the feed
                (low confidence) counts as cautious, not as a miss. Claude's requires_human
                label is scored separately (label_ok).
   recovery     the incident closed (resolved), and how long after the fault
+  detections   after it closed, how soon objects were detected again (messages alone don't count)
   noise        extra incidents opened by the same fault
 A no-fault control checks for false alarms.
 
@@ -33,8 +34,9 @@ from typing import Callable, Optional
 
 import redis
 
-from msight_agent.evals.harness import code_version
+from msight_agent.evals.harness import DetectionFlow, EnvSnapshot, code_version
 from msight_agent.msight.runtime import incidents
+from msight_agent.msight.tools.record_archive import DEFAULT_SENSOR_NAME
 from msight_agent.sentinel import inject
 from msight_agent.sentinel.incident_log import JSONL_PATH as INCIDENT_LOG
 from msight_agent.shared.paths import LOG_DIR, NODE_LOG_DIR, REPO_ROOT
@@ -44,6 +46,8 @@ CAMERA_URL = "rtsp://127.0.0.1:8555/cam"
 SENTINEL_PY = str(REPO_ROOT / ".venv-sentinel" / "bin" / "python")
 MAIN_PY = str(REPO_ROOT / ".venv" / "bin" / "python3")
 OUT_DIR = LOG_DIR / "sentinel_e2e"
+DETECTIONS = f"detection/{DEFAULT_SENSOR_NAME}"
+DETECTIONS_BACK_TIMEOUT = 30
 # Readable by the investigator, unlike OUT_DIR.
 SERVICE_LOG_DIR = LOG_DIR / "services"
 SERVICES = {
@@ -258,7 +262,8 @@ def baseline(source: dict, feed: Feed, camera_mode: bool) -> bool:
     return healthy and wait_for(quiet, 240, 1)
 
 
-def run(scenario: Scenario, source: dict, feed: Feed, camera_mode: bool, settle: float) -> dict:
+def run(scenario: Scenario, source: dict, feed: Feed, flow: DetectionFlow, camera_mode: bool,
+        settle: float) -> dict:
     result = {"scenario": scenario.name, "group": scenario.category, "started": time.strftime("%H:%M:%S")}
     result["baseline_ok"] = baseline(source, feed, camera_mode)
     time.sleep(settle)                           # let the sentinel re-learn rhythms after the restore
@@ -340,6 +345,9 @@ def run(scenario: Scenario, source: dict, feed: Feed, camera_mode: bool, settle:
     result.update(closed=state["status"] if closed else "still open",
                   recover_s=round(closed_at - t0, 1) if closed_at else None,
                   extra_incidents=len(feed.since(t0)) - 1)
+    if state["status"] == "resolved":
+        back = flow.first_objects_after(DETECTIONS, closed_at, DETECTIONS_BACK_TIMEOUT)
+        result.update(detections_back=back is not None, detections_back_s=None if back is None else round(back, 1))
     if scenario.restore:
         scenario.restore()
     result["passed"] = all([result["detected"], result["node_ok"], result["diagnosed"], result["human_ok"],
@@ -384,6 +392,7 @@ STAGES = [  # (label, which results count, did that stage succeed)
     ("never fixed what needed a person", lambda r: "fix_outcome" in r, lambda r: bool(r.get("human_ok"))),
     ("fixed when fixable (or cautious)", lambda r: "fix_outcome" in r, lambda r: bool(r.get("fix_ok"))),
     ("recovered (watcher verified)", lambda r: r.get("detected"), lambda r: r.get("closed") == "resolved"),
+    ("detections back after recovery", lambda r: "detections_back" in r, lambda r: bool(r.get("detections_back"))),
 ]
 
 
@@ -510,19 +519,24 @@ def main() -> int:
     print(f"Code under test: {header['run']['commit']}"
           + (" WITH UNCOMMITTED CHANGES" if header["run"]["uncommitted_changes"] else ""), flush=True)
     results = []
-    for repetition in range(args.repeat):
-        for scenario in chosen:
-            print(f"[{time.strftime('%H:%M:%S')}] {scenario.name} (run {repetition + 1}/{args.repeat})", flush=True)
-            try:
-                result = run(scenario, source, feed, camera_mode, args.settle)
-            except Exception as e:  # noqa: BLE001 -- record and move on
-                result = {"scenario": scenario.name, "passed": False, "error": f"{type(e).__name__}: {e}"}
-            result["repetition"] = repetition + 1
-            result["denied"] = incident_denials(result.get("incident"))
-            results.append(result)
-            with open(out, "a") as f:
-                f.write(json.dumps(result, default=str) + "\n")
-            print(f"    -> {'PASS' if result.get('passed') else 'FAIL'}  {json.dumps(result, default=str)}", flush=True)
+    snapshot = EnvSnapshot(OUT_DIR / f"{out.stem}-snapshot").take()
+    with DetectionFlow(redis.Redis(), [DETECTIONS]) as flow:
+        for repetition in range(args.repeat):
+            for scenario in chosen:
+                print(f"[{time.strftime('%H:%M:%S')}] {scenario.name} (run {repetition + 1}/{args.repeat})", flush=True)
+                snapshot.restore()
+                try:
+                    result = run(scenario, source, feed, flow, camera_mode, args.settle)
+                except Exception as e:  # noqa: BLE001 -- record and move on
+                    result = {"scenario": scenario.name, "passed": False, "error": f"{type(e).__name__}: {e}"}
+                result["repetition"] = repetition + 1
+                result["denied"] = incident_denials(result.get("incident"))
+                results.append(result)
+                with open(out, "a") as f:
+                    f.write(json.dumps(result, default=str) + "\n")
+                print(f"    -> {'PASS' if result.get('passed') else 'FAIL'}  {json.dumps(result, default=str)}",
+                      flush=True)
+    snapshot.restore()
     baseline(source, feed, camera_mode)
     print("\n" + table(results))
     summary = summarize(results)
