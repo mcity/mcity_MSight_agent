@@ -1,5 +1,4 @@
-# Sentinel only, in its own venv (.venv-sentinel): claude-agent-sdk needs mcp>=1.23,
-# which conflicts with the fastmcp pin in the main requirements.txt.
+# Sentinel only, in its own venv (.venv-sentinel), kept apart from the agent's heavy ML stack.
 claude-agent-sdk==0.2.174
 python-dotenv
 redis

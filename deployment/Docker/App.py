@@ -65,7 +65,7 @@ class App:
                 return f"<h3>Error deploying stack:</h3><pre>{e}</pre>"
 
     def run(self):
-        self.flask_app.run(host='0.0.0.0', port=5000, debug=True)
+        self.flask_app.run(host='0.0.0.0', port=5000)
 
 
 if __name__ == '__main__':

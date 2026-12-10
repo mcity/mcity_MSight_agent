@@ -20,7 +20,8 @@ Parameters:
     Description: >-
       Who may reach the app ports (5225, 5151, 9010, 8000-8003). The services have no login, so keep this
       to a trusted range (campus or VPN) and never 0.0.0.0/0. The default closes them; reach the apps
-      through the SSH tunnels in the deploy notebook instead.
+      through the SSH tunnels in the deploy notebook instead. The services listen on 127.0.0.1 unless
+      MSIGHT_BIND_HOST is set, so opening this alone does not expose them.
   # IMPORTANT: still points at the pre-MSight AMI -- replace once PHASE 1 has been baked and imaged.
   BakedAmiId:
     Type: String
@@ -160,7 +161,7 @@ Resources:
           nohup python3 -m msight_agent.client_chat --ui > client_chat.log 2>&1 &
           nohup python3 -m msight_agent.chat_server > chat_server.log 2>&1 &
           nohup python3 -m msight_agent.msight_api > msight_api.log 2>&1 &
-          nohup python3 -m uvicorn msight_agent.ingest_server:app --host 0.0.0.0 --port 8002 > ingest_server.log 2>&1
+          nohup python3 -m uvicorn msight_agent.ingest_server:app --host 127.0.0.1 --port 8002 > ingest_server.log 2>&1
 
 Outputs:
   PublicIP:

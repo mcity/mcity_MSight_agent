@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
 from msight_agent.auto_labeling.tools.data_ingest import run_data_ingest
+from msight_agent.shared.host_utils import BIND_HOST
 
 app = FastAPI()
 app.add_middleware(
@@ -112,4 +113,4 @@ async def ingest_stream(job_id: str):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8002)
+    uvicorn.run(app, host=BIND_HOST, port=8002)

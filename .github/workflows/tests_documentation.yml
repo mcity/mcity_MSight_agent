@@ -51,9 +51,7 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip
-        # Exact freeze, installed like deployment does (deploy-agent.yml): --no-deps skips
-        # the resolver, which rejects declared ranges the pinned set runs fine with
-        # (fiftyone 1.4.1 declares sse-starlette<1; fastmcp needs 3.x).
+        # Exact freeze, installed like deployment does (deploy-agent.yml): --no-deps skips the slow resolver.
         pip install -r requirements.txt --no-deps
     - name: Agent tests
       run: pytest -s msight_agent/tests

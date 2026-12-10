@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
+from msight_agent.shared.host_utils import BIND_HOST
 from msight_agent.shared.mcp_connection import MCPCallInterrupted, MCPUnavailable, mcp_session
 from msight_agent.agent.routing import unwrap_tool_output
 
@@ -171,4 +172,4 @@ else:
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8003)
+    uvicorn.run(app, host=BIND_HOST, port=8003)

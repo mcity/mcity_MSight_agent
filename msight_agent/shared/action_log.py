@@ -7,6 +7,9 @@ import time
 from datetime import datetime
 from typing import Any
 
+from fastmcp.server.dependencies import get_http_headers
+from fastmcp.server.middleware import Middleware
+
 from msight_agent.shared.paths import LOG_DIR
 
 ACTION_LOG_PATH = LOG_DIR / "actions" / "actions.jsonl"
@@ -25,24 +28,20 @@ def mask_credentials(value: Any) -> Any:
     return value
 
 
-def _client_name(server) -> str:
+def _client_name(context) -> str:
     """The caller's X-MSight-Client header, else the MCP client's self-reported name."""
-    try:
-        context = server._mcp_server.request_context
-    except LookupError:  # outside a request
-        return ""
-    request = getattr(context, "request", None)
-    if request is not None and (named := request.headers.get("x-msight-client")):
+    if named := get_http_headers().get("x-msight-client"):
         return named
     try:
-        info = context.session.client_params.clientInfo
+        info = context.fastmcp_context.session.client_params.clientInfo
         return f"{info.name}/{info.version}"
     except AttributeError:
         return ""
 
 
 def _result_text(result) -> str:
-    return " ".join(getattr(part, "text", "") for part in result or [])[:_RESULT_EXCERPT_CHARS]
+    content = getattr(result, "content", None) or []
+    return " ".join(getattr(part, "text", "") for part in content)[:_RESULT_EXCERPT_CHARS]
 
 
 def write_action(record: dict) -> None:
@@ -54,15 +53,13 @@ def write_action(record: dict) -> None:
         logging.warning(f"[ACTIONS] Could not write {ACTION_LOG_PATH}: {e}")
 
 
-def install(server) -> None:
-    """Wrap `server`'s tool dispatch so every call is recorded after it runs (or fails)."""
-    manager = server._tool_manager
-    call_tool = manager.call_tool
+class ActionLogMiddleware(Middleware):
+    """Records every tool call after it runs (or fails)."""
 
-    async def recorded_call_tool(key: str, arguments: dict):
+    async def on_call_tool(self, context, call_next):
         started, error, result = time.monotonic(), "", None
         try:
-            result = await call_tool(key, arguments)
+            result = await call_next(context)
             return result
         except Exception as e:
             error = f"{type(e).__name__}: {e}"
@@ -71,13 +68,15 @@ def install(server) -> None:
             text = _result_text(result)
             write_action({
                 "ts": datetime.now().astimezone().isoformat(timespec="milliseconds"),
-                "client": _client_name(server),
-                "tool": key,
-                "arguments": mask_credentials(arguments),
+                "client": _client_name(context),
+                "tool": context.message.name,
+                "arguments": mask_credentials(context.message.arguments or {}),
                 "duration_ms": round((time.monotonic() - started) * 1000, 1),
                 "status": "raised" if error else ("error" if '"status": "error"' in text else "ok"),
                 "error": error,
                 "result": mask_credentials(text),
             })
 
-    manager.call_tool = recorded_call_tool
+
+def install(server) -> None:
+    server.add_middleware(ActionLogMiddleware())

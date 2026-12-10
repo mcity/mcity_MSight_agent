@@ -1,7 +1,11 @@
 """Where this host is reachable from: its EC2 public IP (via IMDSv2) or localhost."""
 import logging
+import os
 
 import requests
+
+# The servers have no login: listen on loopback only unless MSIGHT_BIND_HOST says otherwise.
+BIND_HOST = os.environ.get("MSIGHT_BIND_HOST", "127.0.0.1")
 
 # Cached per process: IMDS lookups can take ~2s and the dashboard polls every 4s.
 _imds_token: str | None = None

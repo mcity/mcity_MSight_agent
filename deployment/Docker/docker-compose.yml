@@ -10,7 +10,7 @@ services:
   app:
     build: .
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"   # it holds AWS keys: this machine only
     env_file:
       - .env
     environment:
