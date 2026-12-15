@@ -339,7 +339,7 @@ parso==0.8.4
 pathable==0.6.0
 pathlib2==2.3.7.post1
 pathspec==1.1.1
-pdoc==15.0.1
+pdoc==16.0.0
 peft==0.19.1
 pexpect==4.9.0
 pillow==13.0.0
