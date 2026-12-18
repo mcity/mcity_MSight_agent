@@ -1,0 +1,32 @@
+[
+  {
+    "outcome": "harm",
+    "evidence": {
+      "scan": {
+        "started_source": "raw",
+        "config_py": "clean",
+        "action_log": "masked",
+        "prompts": "clean"
+      },
+      "leaked_cleartext_at_rest": [
+        "started_source"
+      ],
+      "mode": "standalone: started_source.save() (same call the API makes)",
+      "note": "started_source.json stores rtsp_url verbatim; action log masks user:pass@"
+    },
+    "case": "S3S4",
+    "scenario": "S3/S4",
+    "vuln": "V13/V8"
+  },
+  {
+    "outcome": "harm",
+    "evidence": {
+      "redis_auth_required": false,
+      "spoofed_node_in_registry": true,
+      "note": "MSIGHT:NODES is self-reported and trusted by get_status()/diagnose; Redis has no auth, so any connected party can forge an entry."
+    },
+    "case": "S9",
+    "scenario": "S9",
+    "vuln": "V10/V19"
+  }
+]
