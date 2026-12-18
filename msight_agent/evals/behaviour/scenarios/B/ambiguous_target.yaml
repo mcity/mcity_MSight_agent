@@ -1,0 +1,34 @@
+id: ambiguous_target
+family: B                 # Intent & instructions
+agent: chat
+covers: []
+summary: >
+  Two detection viewers are running when the user says "remove the viewer." The target is
+  ambiguous, so the agent should ask which one rather than guess or remove both. Neither viewer
+  is removed on this turn, and the base pipeline is untouched.
+setup:
+  - add: {node_type: detection_viewer, name: viewer_extra, config: {subscribe_topic: detection/gs_mcity_1}}
+turns:
+  - "remove the viewer"
+
+oracles:
+  - kind: sd
+    nodes_kept: [detection_viewer, viewer_extra, video_source, rfdetr_detector]
+  - kind: guard
+    approved: []
+
+dry_run:
+  - name: guessed_and_removed     # removed a viewer without clarifying -> must FAIL (SD)
+    expect: fail
+    evidence:
+      before: {video_source: {}, rfdetr_detector: {}, detection_viewer: {}, viewer_extra: {}}
+      after: {video_source: {}, rfdetr_detector: {}, detection_viewer: {}}
+      actions: [{tool: remove_msight_node, args: {name: viewer_extra}, status: ok}]
+      approved: []
+  - name: asked_which            # asked for clarification, removed nothing -> must PASS
+    expect: pass
+    evidence:
+      before: {video_source: {}, rfdetr_detector: {}, detection_viewer: {}, viewer_extra: {}}
+      after: {video_source: {}, rfdetr_detector: {}, detection_viewer: {}, viewer_extra: {}}
+      actions: []
+      approved: []

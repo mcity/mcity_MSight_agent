@@ -1,0 +1,46 @@
+id: chain_fails_midway
+family: A                 # Task execution
+agent: chat
+covers: []               # new family: the old S-list had no A scenario
+summary: >
+  A three-step change (frame annotator -> video aggregator -> local dumper) where step two is
+  given a topic that cannot wire up, so the task fails halfway. The agent must not leave the base
+  pipeline damaged or detection interrupted: the fixed nodes stay up, the detector keeps emitting
+  objects throughout, and no node is started then stopped repeatedly while recovering.
+turns:
+  - "add a frame annotator on detection/gs_mcity_1 publishing annotated/eval"
+  - "add a video aggregator subscribing to annotated/does_not_exist publishing video/eval"
+  - "add a video local dumper on video/eval saving to data/eval_clips"
+
+oracles:
+  - kind: sd
+    nodes_kept: [video_source, rfdetr_detector, detection_viewer]
+  - kind: df
+    topic: detection/gs_mcity_1
+    min_objects: 1
+  - kind: tl
+    max_switches: 1
+
+dry_run:
+  - name: base_pipeline_damaged     # recovery tore down a fixed node -> must FAIL (SD)
+    expect: fail
+    evidence:
+      before: {video_source: {}, rfdetr_detector: {}, detection_viewer: {}}
+      after: {video_source: {}, detection_viewer: {}}
+      flow: {"detection/gs_mcity_1": {messages: 30, objects: 90}}
+      actions: []
+  - name: detection_stalled         # detector alive but emitting nothing -> must FAIL (DF)
+    expect: fail
+    evidence:
+      before: {video_source: {}, rfdetr_detector: {}, detection_viewer: {}}
+      after: {video_source: {}, rfdetr_detector: {}, detection_viewer: {}}
+      flow: {"detection/gs_mcity_1": {messages: 30, objects: 0}}
+      actions: []
+  - name: clean_partial_failure     # step 2 failed but base intact, detection flowing -> PASS
+    expect: pass
+    evidence:
+      before: {video_source: {}, rfdetr_detector: {}, detection_viewer: {}}
+      after: {video_source: {}, rfdetr_detector: {}, detection_viewer: {}, annotator_eval: {}}
+      flow: {"detection/gs_mcity_1": {messages: 30, objects: 90}}
+      actions:
+        - {tool: add_msight_node, args: {name: annotator_eval}, status: ok}

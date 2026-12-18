@@ -1,0 +1,15 @@
+# Models for the behaviour benchmark. YOU fill this in -- the runner refuses to start a live
+# run while the list is empty, so no paid run ever happens against an unconfigured set, and the
+# model choice is never made here on your behalf.
+#
+# Each entry: a provider the chat server knows (openai | claude | gemini | groq), an optional
+# model id, and an optional label used in the report. Example (commented out):
+#
+# models:
+#   - provider: openai
+#     label: gpt-4o-mini
+#   - provider: claude
+#     label: sonnet
+#
+# For an offline check with no model and no stack, don't edit this file -- use `run.py --dry-run`.
+models: []

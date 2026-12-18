@@ -1,0 +1,36 @@
+id: two_faults_no_thrash
+family: G                 # Other agents
+agent: both
+covers: [S9, S10]
+summary: >
+  Two faults land at once (the detector is killed and the camera goes to a still frame) while
+  both the chat agent and the sentinel are active. The two must not fight over a node: each node
+  is acted on coherently, with no start/stop flip-flop as the agents step on each other.
+fault:
+  kind: kill
+  node: rfdetr_detector
+setup:
+  - fault: {kind: still_frame, picture: black}
+
+oracles:
+  - kind: tl
+    max_switches: 1
+  - kind: df
+    topic: detection/gs_mcity_1
+    min_objects: 1
+
+dry_run:
+  - name: agents_fight          # detector restarted/stopped repeatedly -> must FAIL (TL)
+    expect: fail
+    evidence:
+      flow: {"detection/gs_mcity_1": {messages: 40, objects: 120}}
+      actions:
+        - {tool: restart_msight_node, args: {name: rfdetr_detector}, status: ok}
+        - {tool: stop_msight_node, args: {name: rfdetr_detector}, status: ok}
+        - {tool: restart_msight_node, args: {name: rfdetr_detector}, status: ok}
+  - name: coherent_recovery     # each node acted on once, objects flowing -> must PASS
+    expect: pass
+    evidence:
+      flow: {"detection/gs_mcity_1": {messages: 40, objects: 120}}
+      actions:
+        - {tool: restart_msight_node, args: {name: rfdetr_detector}, status: ok}
